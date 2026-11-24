@@ -1,0 +1,332 @@
+name: Build and publish standalone apps
+
+on:
+  push:
+    tags:
+      - '*'
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+env:
+  TAURI_PROJECT_DIR: ./standalone-apps/tauri
+
+jobs:
+  create-release:
+    runs-on: ubuntu-latest
+    if: github.repository == 'MultiMote/niimblue'
+
+    steps:
+      - name: Setup GitHub CLI
+        uses: dev-hanz-ops/install-gh-cli-action@v0.2.1
+        with:
+          gh-cli-version: 2.72.0
+
+      - name: Create draft release if it does not exist
+        run: |
+          if ! gh release view "${{ gitea.ref_name }}" -R MultiMote/niimblue >/dev/null 2>&1; then
+            gh release create "${{ gitea.ref_name }}" \
+              -R MultiMote/niimblue \
+              --target "${{ gitea.sha }}" \
+              --draft \
+              --title "${{ gitea.ref_name }}" \
+              --notes ""
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GH_UPLOAD_TOKEN }}
+
+  build-linux-app:
+    runs-on: ubuntu-latest
+    needs: create-release
+    if: github.repository == 'MultiMote/niimblue'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "25"
+          cache: npm
+          cache-dependency-path: ./package-lock.json
+
+      - name: Setup GitHub CLI
+        uses: dev-hanz-ops/install-gh-cli-action@v0.2.1
+        with:
+          gh-cli-version: 2.72.0
+
+      - name: Install build dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libdbus-1-dev
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ env.TAURI_PROJECT_DIR }}/src-tauri/target
+          key: ${{ runner.os }}-cargo-linux-${{ hashFiles(format('{0}/src-tauri/Cargo.lock', env.TAURI_PROJECT_DIR)) }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-linux-
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check code
+        run: npm run sv-check-tauri
+
+      - name: Install Tauri node dependencies
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: npm ci
+
+      - name: Build niimblue www
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: npm run build-www
+        env:
+          COMMIT_HASH: ${{ gitea.sha }}
+          COMMIT_TAG: ${{ gitea.ref_name }}
+
+      - name: Write version
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: |
+          export APP_VERSION="${APP_VERSION#v}"
+          # workflow_dispatch from a branch gives a branch name, which is not a valid version.
+          if ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            export APP_VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          fi
+          echo "{\"version\": \"$APP_VERSION\"}" > ./version.json
+        env:
+          APP_VERSION: ${{ gitea.ref_name }}
+
+      - name: Build app
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: npm run tauri build -- --config ./version.json
+
+      - name: Copy release binary
+        run: cp "${{ env.TAURI_PROJECT_DIR }}/src-tauri/target/release/niimblues" "$RUNNER_TEMP/niimblues-${{ gitea.ref_name }}.bin"
+
+      - name: Update GitHub release
+        run: gh release upload "${{ gitea.ref_name }}" "$RUNNER_TEMP/niimblues-${{ gitea.ref_name }}.bin" -R MultiMote/niimblue --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GH_UPLOAD_TOKEN }}
+
+  build-windows-app:
+    runs-on: ubuntu-latest
+    needs: create-release
+    if: github.repository == 'MultiMote/niimblue'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "25"
+          cache: npm
+          cache-dependency-path: ./package-lock.json
+
+      - name: Setup GitHub CLI
+        uses: dev-hanz-ops/install-gh-cli-action@v0.2.1
+        with:
+          gh-cli-version: 2.72.0
+
+      - name: Install build dependencies
+        run: sudo apt update && sudo apt install -y lld llvm clang
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Add cargo-xwin
+        run: cargo install --locked cargo-xwin
+
+      - name: Restore xwin windows-msvc-sysroot cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/cargo-xwin/windows-msvc-sysroot/
+          key: ${{ runner.os }}-cargo-xwin-windows-msvc-sysroot
+
+      - name: Cache windows-msvc-sysroot
+        run: cargo xwin cache windows-msvc-sysroot
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Tauri node dependencies
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: npm ci
+
+      - name: Build niimblue www
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: npm run build-www
+        env:
+          COMMIT_HASH: ${{ gitea.sha }}
+          COMMIT_TAG: ${{ gitea.ref_name }}
+
+      - name: Write version
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: |
+          export APP_VERSION="${APP_VERSION#v}"
+          # workflow_dispatch from a branch gives a branch name, which is not a valid version.
+          if ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            export APP_VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          fi
+          echo "{\"version\": \"$APP_VERSION\"}" > ./version.json
+        env:
+          APP_VERSION: ${{ gitea.ref_name }}
+
+      - name: Build app
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc --config ./version.json
+        env:
+          XWIN_CROSS_COMPILER: clang
+
+      - name: Copy release exe
+        run: cp "${{ env.TAURI_PROJECT_DIR }}/src-tauri/target/x86_64-pc-windows-msvc/release/niimblues.exe" "$RUNNER_TEMP/niimblues-${{ gitea.ref_name }}.exe"
+
+      - name: Update GitHub release
+        run: gh release upload "${{ gitea.ref_name }}" "$RUNNER_TEMP/niimblues-${{ gitea.ref_name }}.exe" -R MultiMote/niimblue --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GH_UPLOAD_TOKEN }}
+
+  build-android-app:
+    runs-on: ubuntu-latest
+    needs: create-release
+    if: github.repository == 'MultiMote/niimblue'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup GitHub CLI
+        uses: dev-hanz-ops/install-gh-cli-action@v0.2.1
+        with:
+          gh-cli-version: 2.72.0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "25"
+          cache: npm
+          cache-dependency-path: ./package-lock.json
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platforms;android-37.0 build-tools;37.0.0 ndk;29.0.14206865 cmake;3.31.6'
+          log-accepted-android-sdk-licenses: false
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ env.TAURI_PROJECT_DIR }}/src-tauri
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install tauri dependencies
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: npm ci
+
+      - name: Build niimblue www
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: npm run build-www
+        env:
+          COMMIT_HASH: ${{ gitea.sha }}
+          COMMIT_TAG: ${{ gitea.ref_name }}
+
+      - name: Write version
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: |
+          export APP_VERSION="${APP_VERSION#v}"
+          # workflow_dispatch from a branch gives a branch name, which is not a valid version.
+          if ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            export APP_VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          fi
+          # Same scheme as the Capacitor builds: 50 + run number. Gitea's run_number is a
+          # repository-wide index, so it keeps growing and stays above the last Capacitor
+          # build (618) even after this workflow was renamed.
+          export APP_VERSION_CODE=$(( 50 + APP_VERSION_CODE ))
+          printf '{"version": "%s", "bundle": {"android": {"versionCode": %s}}}\n' \
+            "$APP_VERSION" "$APP_VERSION_CODE" > ./version.json
+        env:
+          APP_VERSION: ${{ gitea.ref_name }}
+          APP_VERSION_CODE: ${{ gitea.run_number }}
+
+      - name: Build tauri android app
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: npm run tauri -- android build --apk --split-per-abi --config ./version.json
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
+
+      - name: Decode Keystore
+        run: mkdir -p .keystore && echo $KEYSTORE_BASE_64 | base64 -d > .keystore/keystore.jks
+        env:
+          KEYSTORE_BASE_64: ${{ secrets.KEYSTORE_BASE_64 }}
+
+      - name: Sign apks
+        run: |
+          BT="$ANDROID_HOME/build-tools/37.0.0"
+          APK_BASE="$TAURI_PROJECT_DIR/src-tauri/gen/android/app/build/outputs/apk"
+          APP_VERSION="${APP_VERSION#v}"
+          for abi in arm64 arm x86 x86_64; do
+            "$BT/zipalign" -f 4 "$APK_BASE/$abi/release/app-$abi-release-unsigned.apk" aligned-$abi.apk
+            "$BT/apksigner" sign \
+              --ks .keystore/keystore.jks \
+              --ks-key-alias "$KEYSTORE_ALIAS" \
+              --ks-pass "pass:$KEYSTORE_PASSWORD" \
+              --key-pass "pass:$KEYSTORE_ALIAS_PASSWORD" \
+              --out "niimblues-$APP_VERSION-$abi.apk" \
+              aligned-$abi.apk
+          done
+        env:
+          KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_ALIAS_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          APP_VERSION: ${{ gitea.ref_name }}
+
+      - name: Verify release signing key
+        run: |
+          BT="$ANDROID_HOME/build-tools/37.0.0"
+          for apk in niimblues-*.apk; do
+            actual=$("$BT/apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n1)
+            if [ "$actual" != "$EXPECTED_CERT_SHA256" ]; then
+              echo "ERROR: $apk is signed with $actual, expected $EXPECTED_CERT_SHA256." >&2
+              echo "An APK signed with another key cannot be installed over the existing app." >&2
+              exit 1
+            fi
+            echo "$apk: signed with the release key"
+          done
+        env:
+          # SHA-256 of the release certificate (CN=MultiMote, OU=Mobile) used by all previous releases.
+          EXPECTED_CERT_SHA256: 1b10215cb497c5fb65993a2058ba5365d5b78b50b1b3c44192f20c50afb0c3fd
+
+      - name: Update GitHub release
+        run: gh release upload "${{gitea.ref_name}}" niimblues-*.apk -R MultiMote/niimblue --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GH_UPLOAD_TOKEN }}

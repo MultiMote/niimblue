@@ -1,5 +1,9 @@
 # 2026.11.0
 
+* Offline apps rework:
+* All apps now use Tauri (Android app used Capacitor).
+* All apps now use native Bluetooth / Serial (instead of Web Bluettoth and Serial).
+* Add linux support.
 * Offline ZPL import/export.
 * Add webp to image filter.
 * Store size unit and dpmm in current label parameters (it was previously stored in pixels).
