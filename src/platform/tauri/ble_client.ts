@@ -6,7 +6,6 @@ import {
   RawPacketSentEvent,
   Utils,
   type ConnectionInfo,
-  type NiimbotClientType,
 } from "@mmote/niimbluelib";
 import {
   checkPermissions,
@@ -142,7 +141,8 @@ export class NiimbotTauriBleClient extends NiimbotAbstractClient {
 
   async disconnect(): Promise<void> {
     this.stopHeartbeat();
-
+    await this.waitPacketExchangesFinish();
+    
     const connection = this.connection;
     const service = this.serviceUuid;
     const characteristic = this.characteristicUuid;
@@ -194,8 +194,7 @@ export class NiimbotTauriBleClient extends NiimbotAbstractClient {
     }
   }
 
-  getType(): NiimbotClientType {
-    // niimbluelib does not know about host-provided clients yet.
-    return "platform-ble" as NiimbotClientType;
+  getType(): string {
+    return "platform-ble";
   }
 }

@@ -19,10 +19,8 @@ import {
   RequestCommandId,
   ResponseCommandId,
   Utils,
-  instantiateClient,
   type HeartbeatData,
   type NiimbotAbstractClient,
-  type NiimbotClientType,
   type PrinterInfo,
   type PrinterModelMeta,
   createPrinterInfo,
@@ -43,7 +41,7 @@ export const connectionState = writable<ConnectionState>("disconnected");
 export const connectedPrinterName = writable<string>("");
 export const printerClient = writable<NiimbotAbstractClient>();
 export const heartbeatData = writable<HeartbeatData>();
-export const printerInfo = writable<PrinterInfo>();
+export const printerInfo = writable<PrinterInfo>(createPrinterInfo()); // todo: make undefined when not connected
 export const rfidInfo = writable<CombinedRfidInfo>({});
 export const printerMeta = writable<PrinterModelMeta | undefined>();
 export const heartbeatFails = writable<number>(0);
@@ -78,7 +76,13 @@ export const initClient = (connectionType: ConnectionType) => {
         prevClient.disconnect();
       }
 
-      newClient = createPlatformClient(connectionType) ?? instantiateClient(connectionType as NiimbotClientType);
+      const c = createPlatformClient(connectionType);
+
+      if (!c) {
+        throw new Error("Unable to create client");
+      }
+
+      newClient = c;
 
       const conf = get(appConfig);
 
