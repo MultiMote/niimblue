@@ -113,11 +113,10 @@ export class Barcode<
       bl: false,
       br: false,
       ml: false,
-      // mr: false,
-      mtr: false,
     });
     this.lockScalingFlip = true;
     this.objectCaching = false;
+    this.snapAngle = 90;
     this._createBarcode();
   }
 

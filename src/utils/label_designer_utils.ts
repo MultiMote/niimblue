@@ -24,7 +24,7 @@ export class LabelDesignerUtils {
 
       cloned.top += GRID_SIZE;
       cloned.left += GRID_SIZE;
-      cloned.snapAngle = OBJECT_DEFAULTS.snapAngle;
+      cloned.snapAngle = obj.snapAngle;
 
       clonedList.push(cloned);
     }

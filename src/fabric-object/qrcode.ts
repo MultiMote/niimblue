@@ -68,6 +68,7 @@ export class QRCode<
       tr: false,
       bl: false,
     });
+    this.snapAngle = 90;
   }
 
   override _set(key: string, value: any): this {

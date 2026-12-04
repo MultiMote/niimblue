@@ -15,6 +15,8 @@ import { CanvasUtils } from "$/utils/canvas_utils";
 import { LocalStoragePersistence } from "./persistence";
 import { csvData, loadedFonts } from "$/stores/app";
 import { get } from "svelte/store";
+import Barcode from "$/fabric-object/barcode";
+import QRCode from "$/fabric-object/qrcode";
 
 export class FileUtils {
   static timestamp(): number {
@@ -320,7 +322,10 @@ export class FileUtils {
 
     await canvas.loadFromJSON(state, (_, obj) => {
       if (obj instanceof fabric.FabricObject) {
-        obj.set({ snapAngle: OBJECT_DEFAULTS.snapAngle });
+        if(!(obj instanceof Barcode || obj instanceof QRCode)) {
+          obj.set({ snapAngle: OBJECT_DEFAULTS.snapAngle });
+        }
+
         CanvasUtils.fixFabricObjectScale(obj);
 
         if (obj instanceof fabric.Line) {
