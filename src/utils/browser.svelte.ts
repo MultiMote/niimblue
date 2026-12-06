@@ -1,8 +1,14 @@
+import { NiimbotSerialClient, NiimbotBluetoothClient } from "@mmote/niimbluelib";
+
 export const browserInfo = $state({
   isMobile: false,
   isAntiFingerprinting: false,
   isIOSSafari: false,
 });
+
+export const webBluetoothClientAvailable = () => NiimbotBluetoothClient.isAvailable();
+export const webSerialClientAvailable = () => NiimbotSerialClient.isAvailable();
+export const isStandaloneApp = (): boolean => "__TAURI__" in window;
 
 /** Safari on iPhone and iPad can gain Web Bluetooth through the beacio extension. */
 const isIOSSafari = () => {

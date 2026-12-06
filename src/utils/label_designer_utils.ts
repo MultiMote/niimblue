@@ -1,5 +1,5 @@
 import * as fabric from "fabric";
-import { GRID_SIZE, OBJECT_DEFAULTS } from "$/defaults";
+import { GRID_SIZE } from "$/defaults";
 import type { MoveDirection } from "$/types";
 
 export class LabelDesignerUtils {

@@ -19,7 +19,6 @@ import {
   RequestCommandId,
   ResponseCommandId,
   Utils,
-  instantiateClient,
   type HeartbeatData,
   type NiimbotAbstractClient,
   type PrinterInfo,
@@ -27,6 +26,7 @@ import {
   createPrinterInfo,
 } from "@mmote/niimbluelib";
 import { LocalStoragePersistence, writablePersisted } from "$/utils/persistence";
+import { createPlatformClient } from "$platform";
 import { APP_CONFIG_DEFAULTS, CSV_DEFAULT, DEFAULT_LABEL_PRESETS, OBJECT_DEFAULTS_TEXT } from "$/defaults";
 import z from "zod";
 import { FileUtils } from "$/utils/file_utils";
@@ -41,7 +41,7 @@ export const connectionState = writable<ConnectionState>("disconnected");
 export const connectedPrinterName = writable<string>("");
 export const printerClient = writable<NiimbotAbstractClient>();
 export const heartbeatData = writable<HeartbeatData>();
-export const printerInfo = writable<PrinterInfo>();
+export const printerInfo = writable<PrinterInfo>(createPrinterInfo()); // todo: make undefined when not connected
 export const rfidInfo = writable<CombinedRfidInfo>({});
 export const printerMeta = writable<PrinterModelMeta | undefined>();
 export const heartbeatFails = writable<number>(0);
@@ -76,7 +76,13 @@ export const initClient = (connectionType: ConnectionType) => {
         prevClient.disconnect();
       }
 
-      newClient = instantiateClient(connectionType);
+      const c = createPlatformClient(connectionType);
+
+      if (!c) {
+        throw new Error("Unable to create client");
+      }
+
+      newClient = c;
 
       const conf = get(appConfig);
 
