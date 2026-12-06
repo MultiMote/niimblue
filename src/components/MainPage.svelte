@@ -20,6 +20,8 @@
   // eslint-disable-next-line no-undef
   const appVersion = __APP_VERSION__;
   // eslint-disable-next-line no-undef
+  const appReleaseTag = __APP_RELEASE_TAG__;
+  // eslint-disable-next-line no-undef
   const buildDate = __BUILD_DATE__;
 
   const isStandalone = isStandaloneApp();
@@ -29,7 +31,7 @@
 
   onMount(() => {
     if (appVersion) {
-      checkForUpdates(appVersion);
+      checkForUpdates(appVersion, appReleaseTag);
     }
   });
 </script>
@@ -70,7 +72,9 @@
     </div>
     <div>
       {#if appVersion}
-        <a class="text-secondary" href="https://github.com/MultiMote/niimblue/releases/tag/{appVersion}">
+        <a
+          class="text-secondary"
+          href="https://github.com/MultiMote/niimblue/releases/tag/{appReleaseTag || appVersion}">
           {appVersion}
         </a>
         {#if updateInfo.updateAvailable}
@@ -91,7 +95,7 @@
     </div>
     <div>
       <a class="text-secondary" href="https://github.com/MultiMote/niimblue">{$tr("main.code")}</a>
-      <button class="text-secondary btn btn-link p-0" onclick={() => debugStuffShow = true}>
+      <button class="text-secondary btn btn-link p-0" onclick={() => (debugStuffShow = true)}>
         <MdIcon icon="bug_report" />
       </button>
     </div>

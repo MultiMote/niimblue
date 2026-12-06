@@ -5,11 +5,17 @@ on:
     tags:
       - '*'
 
-  # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
 env:
   TAURI_PROJECT_DIR: ./standalone-apps/tauri
+  # Tags publish to their own release, branch runs to "snapshot".
+  RELEASE_TAG: ${{ gitea.ref_type == 'tag' && gitea.ref_name || 'snapshot' }}
+  APP_VERSION: ${{ gitea.ref_type == 'tag' && gitea.ref_name || format('0.0.{0}', gitea.run_number) }}
+  BINARY_BASENAME: ${{ gitea.ref_type == 'tag' && format('niimblues-{0}', gitea.ref_name) || 'niimblues' }}
+  # Snapshot builds get their own package id and name so they install alongside the release app.
+  ANDROID_APPLICATION_ID: ${{ gitea.ref_type == 'tag' && 'ru.mmote.niimblues' || 'ru.mmote.niimblues.snapshot' }}
+  ANDROID_APP_LABEL: ${{ gitea.ref_type == 'tag' && 'NiimBlues' || 'NiimBlues Snapshot' }}
 
 jobs:
   create-release:
@@ -18,22 +24,26 @@ jobs:
 
     steps:
       - name: Setup GitHub CLI
+        if: gitea.ref_type == 'tag'
         uses: dev-hanz-ops/install-gh-cli-action@v0.2.1
         with:
           gh-cli-version: 2.72.0
 
       - name: Create draft release if it does not exist
+        if: gitea.ref_type == 'tag'
         run: |
-          if ! gh release view "${{ gitea.ref_name }}" -R MultiMote/niimblue >/dev/null 2>&1; then
-            gh release create "${{ gitea.ref_name }}" \
-              -R MultiMote/niimblue \
-              --target "${{ gitea.sha }}" \
+          if ! gh release view "$RELEASE_TAG" -R "$REPO" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" \
+              -R "$REPO" \
+              --target "$SHA" \
               --draft \
-              --title "${{ gitea.ref_name }}" \
+              --title "$RELEASE_TAG" \
               --notes ""
           fi
         env:
           GH_TOKEN: ${{ secrets.GH_UPLOAD_TOKEN }}
+          REPO: MultiMote/niimblue
+          SHA: ${{ gitea.sha }}
 
   build-linux-app:
     runs-on: ubuntu-latest
@@ -64,7 +74,8 @@ jobs:
             libgtk-3-dev \
             libayatana-appindicator3-dev \
             librsvg2-dev \
-            libdbus-1-dev
+            libdbus-1-dev \
+            libudev-dev
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -95,29 +106,31 @@ jobs:
         run: npm run build-www
         env:
           COMMIT_HASH: ${{ gitea.sha }}
-          COMMIT_TAG: ${{ gitea.ref_name }}
+          COMMIT_TAG: ${{ env.APP_VERSION }}
+          COMMIT_RELEASE_TAG: ${{ env.RELEASE_TAG }}
 
       - name: Write version
         working-directory: ${{ env.TAURI_PROJECT_DIR }}
         run: |
           export APP_VERSION="${APP_VERSION#v}"
-          # workflow_dispatch from a branch gives a branch name, which is not a valid version.
+          # Fall back to the manifest version when the ref name is not a version.
           if ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
             export APP_VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
           fi
           echo "{\"version\": \"$APP_VERSION\"}" > ./version.json
-        env:
-          APP_VERSION: ${{ gitea.ref_name }}
 
       - name: Build app
         working-directory: ${{ env.TAURI_PROJECT_DIR }}
         run: npm run tauri build -- --config ./version.json
 
-      - name: Copy release binary
-        run: cp "${{ env.TAURI_PROJECT_DIR }}/src-tauri/target/release/niimblues" "$RUNNER_TEMP/niimblues-${{ gitea.ref_name }}.bin"
+      - name: Compress release binary
+        run: |
+          mkdir -p "$RUNNER_TEMP/linux"
+          cp "$TAURI_PROJECT_DIR/src-tauri/target/release/niimblues" "$RUNNER_TEMP/linux/niimblues"
+          tar -czf "$RUNNER_TEMP/$BINARY_BASENAME.tar.gz" -C "$RUNNER_TEMP/linux" niimblues
 
       - name: Update GitHub release
-        run: gh release upload "${{ gitea.ref_name }}" "$RUNNER_TEMP/niimblues-${{ gitea.ref_name }}.bin" -R MultiMote/niimblue --clobber
+        run: gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/$BINARY_BASENAME.tar.gz" -R MultiMote/niimblue --clobber
         env:
           GH_TOKEN: ${{ secrets.GH_UPLOAD_TOKEN }}
 
@@ -174,19 +187,18 @@ jobs:
         run: npm run build-www
         env:
           COMMIT_HASH: ${{ gitea.sha }}
-          COMMIT_TAG: ${{ gitea.ref_name }}
+          COMMIT_TAG: ${{ env.APP_VERSION }}
+          COMMIT_RELEASE_TAG: ${{ env.RELEASE_TAG }}
 
       - name: Write version
         working-directory: ${{ env.TAURI_PROJECT_DIR }}
         run: |
           export APP_VERSION="${APP_VERSION#v}"
-          # workflow_dispatch from a branch gives a branch name, which is not a valid version.
+          # Fall back to the manifest version when the ref name is not a version.
           if ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
             export APP_VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
           fi
           echo "{\"version\": \"$APP_VERSION\"}" > ./version.json
-        env:
-          APP_VERSION: ${{ gitea.ref_name }}
 
       - name: Build app
         working-directory: ${{ env.TAURI_PROJECT_DIR }}
@@ -194,11 +206,14 @@ jobs:
         env:
           XWIN_CROSS_COMPILER: clang
 
-      - name: Copy release exe
-        run: cp "${{ env.TAURI_PROJECT_DIR }}/src-tauri/target/x86_64-pc-windows-msvc/release/niimblues.exe" "$RUNNER_TEMP/niimblues-${{ gitea.ref_name }}.exe"
+      - name: Compress release exe
+        run: |
+          mkdir -p "$RUNNER_TEMP/windows"
+          cp "$TAURI_PROJECT_DIR/src-tauri/target/x86_64-pc-windows-msvc/release/niimblues.exe" "$RUNNER_TEMP/windows/niimblues.exe"
+          (cd "$RUNNER_TEMP/windows" && zip -q "$RUNNER_TEMP/$BINARY_BASENAME.zip" niimblues.exe)
 
       - name: Update GitHub release
-        run: gh release upload "${{ gitea.ref_name }}" "$RUNNER_TEMP/niimblues-${{ gitea.ref_name }}.exe" -R MultiMote/niimblue --clobber
+        run: gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/$BINARY_BASENAME.zip" -R MultiMote/niimblue --clobber
         env:
           GH_TOKEN: ${{ secrets.GH_UPLOAD_TOKEN }}
 
@@ -258,13 +273,14 @@ jobs:
         run: npm run build-www
         env:
           COMMIT_HASH: ${{ gitea.sha }}
-          COMMIT_TAG: ${{ gitea.ref_name }}
+          COMMIT_TAG: ${{ env.APP_VERSION }}
+          COMMIT_RELEASE_TAG: ${{ env.RELEASE_TAG }}
 
       - name: Write version
         working-directory: ${{ env.TAURI_PROJECT_DIR }}
         run: |
           export APP_VERSION="${APP_VERSION#v}"
-          # workflow_dispatch from a branch gives a branch name, which is not a valid version.
+          # Fall back to the manifest version when the ref name is not a version.
           if ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
             export APP_VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
           fi
@@ -272,7 +288,6 @@ jobs:
           printf '{"version": "%s", "bundle": {"android": {"versionCode": %s}}}\n' \
             "$APP_VERSION" "$APP_VERSION_CODE" > ./version.json
         env:
-          APP_VERSION: ${{ gitea.ref_name }}
           APP_VERSION_CODE: ${{ gitea.run_number }}
 
       - name: Build tauri android app
@@ -280,6 +295,8 @@ jobs:
         run: npm run tauri -- android build --apk --split-per-abi --config ./version.json
         env:
           NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
+          ORG_GRADLE_PROJECT_niimbluesApplicationId: ${{ env.ANDROID_APPLICATION_ID }}
+          ORG_GRADLE_PROJECT_niimbluesAppLabel: ${{ env.ANDROID_APP_LABEL }}
 
       - name: Decode Keystore
         run: mkdir -p .keystore && echo $KEYSTORE_BASE_64 | base64 -d > .keystore/keystore.jks
@@ -290,24 +307,25 @@ jobs:
         run: |
           BT="$ANDROID_HOME/build-tools/37.0.0"
           APK_BASE="$TAURI_PROJECT_DIR/src-tauri/gen/android/app/build/outputs/apk"
-          APP_VERSION="${APP_VERSION#v}"
-          for abi in arm64 arm x86 x86_64; do
-            "$BT/zipalign" -f 4 "$APK_BASE/$abi/release/app-$abi-release-unsigned.apk" aligned-$abi.apk
+          sign() {
+            "$BT/zipalign" -f 4 "$1" aligned.apk
             "$BT/apksigner" sign \
               --ks .keystore/keystore.jks \
               --ks-key-alias "$KEYSTORE_ALIAS" \
               --ks-pass "pass:$KEYSTORE_PASSWORD" \
               --key-pass "pass:$KEYSTORE_ALIAS_PASSWORD" \
-              --out "niimblues-$APP_VERSION-$abi.apk" \
-              aligned-$abi.apk
+              --out "$2" \
+              aligned.apk
+          }
+          for abi in arm64 arm x86 x86_64; do
+            sign "$APK_BASE/$abi/release/app-$abi-release-unsigned.apk" "$BINARY_BASENAME-$abi.apk"
           done
         env:
           KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEYSTORE_ALIAS_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          APP_VERSION: ${{ gitea.ref_name }}
 
       - name: Update GitHub release
-        run: gh release upload "${{gitea.ref_name}}" niimblues-*.apk -R MultiMote/niimblue --clobber
+        run: gh release upload "$RELEASE_TAG" ${BINARY_BASENAME}*.apk -R MultiMote/niimblue --clobber
         env:
           GH_TOKEN: ${{ secrets.GH_UPLOAD_TOKEN }}

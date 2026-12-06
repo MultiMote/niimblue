@@ -18,6 +18,7 @@ export default defineConfig(({ mode }) => {
     plugins: [svelte()],
     define: {
       __APP_VERSION__: JSON.stringify(process.env.COMMIT_TAG),
+      __APP_RELEASE_TAG__: JSON.stringify(process.env.COMMIT_RELEASE_TAG ?? process.env.COMMIT_TAG),
       __APP_COMMIT__: JSON.stringify(process.env.COMMIT_HASH),
       __BUILD_DATE__: JSON.stringify(getDate()),
     },

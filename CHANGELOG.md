@@ -15,6 +15,7 @@
 * The font size has been reduced for preset and template names.
 * Translations are imported dynamically now.
 * Moved page buttons in print preview to canvas bottom.
+* Publish branch builds of the standalone apps to the `snapshot` release; the Android snapshot installs alongside the release app.
 
 # 2026.10.1
 

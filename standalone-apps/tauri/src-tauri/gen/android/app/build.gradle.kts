@@ -14,12 +14,17 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// Set by snapshot builds via ORG_GRADLE_PROJECT_* to install alongside the release app.
+val niimbluesApplicationId = (findProperty("niimbluesApplicationId") as? String) ?: "ru.mmote.niimblues"
+val niimbluesAppLabel = (findProperty("niimbluesAppLabel") as? String) ?: "NiimBlues"
+
 android {
     compileSdk = 37
     namespace = "ru.mmote.niimblues"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "ru.mmote.niimblues"
+        manifestPlaceholders["appLabel"] = niimbluesAppLabel
+        applicationId = niimbluesApplicationId
         minSdk = 26
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
