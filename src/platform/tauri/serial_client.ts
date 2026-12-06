@@ -6,7 +6,6 @@ import {
   RawPacketSentEvent,
   Utils,
   type ConnectionInfo,
-  type NiimbotClientType,
 } from "@mmote/niimbluelib";
 import { SerialPort } from "tauri-plugin-serialplugin-api";
 import { requestSerialDevice } from "./picker";
@@ -110,6 +109,7 @@ export class NiimbotTauriSerialClient extends NiimbotAbstractClient {
 
   async disconnect(): Promise<void> {
     this.stopHeartbeat();
+    await this.waitPacketExchangesFinish();
 
     const port = this.port;
     const wasConnected = this.isConnected();
@@ -151,8 +151,7 @@ export class NiimbotTauriSerialClient extends NiimbotAbstractClient {
     }
   }
 
-  getType(): NiimbotClientType {
-    // niimbluelib does not know about host-provided clients yet.
-    return "platform-serial" as NiimbotClientType;
+  getType() {
+    return "platform-serial";
   }
 }

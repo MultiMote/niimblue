@@ -193,21 +193,14 @@
     }
   };
 
-  const getPrintheadSize = (): number => LabelPropsUtils.getPrintheadSize($printerInfo, $printerMeta);
-
   const trimToPrinthead = (width: number, height: number): { width: number; height: number; trimmed: boolean } => {
     let targetWidth = width;
     let targetHeight = height;
-    const headSize = getPrintheadSize();
+    const headSize = $printerInfo.printheadWidth ?? -1;
 
-    if (labelProps.printDirection === "top") {
-      if (headSize > 0) {
-        targetWidth = Math.min(targetWidth, headSize);
-      }
-    } else {
-      if (headSize > 0) {
-        targetHeight = Math.min(targetHeight, headSize);
-      }
+    if (headSize > 0) {
+      targetWidth =
+        labelProps.printDirection === "top" ? Math.min(targetWidth, headSize) : Math.min(targetHeight, headSize);
     }
 
     const trimmed = targetWidth !== width || targetHeight !== height;
@@ -510,7 +503,7 @@
     {/if}
 
     {#if trimmed}
-      <span class="text-info w-100"><MdIcon icon="info"/> {$tr("preview.trimmed")}</span>
+      <span class="text-info w-100"><MdIcon icon="info" /> {$tr("preview.trimmed")}</span>
     {/if}
 
     {#if error}
@@ -519,7 +512,6 @@
   </div>
 
   {#snippet footer()}
-
     <div class="input-group input-group-sm">
       <span class="input-group-text">{$tr("preview.postprocess")}</span>
 

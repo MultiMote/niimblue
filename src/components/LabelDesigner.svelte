@@ -14,7 +14,6 @@
     labelPropsUpdateRequest,
     loadedFonts,
     printerInfo,
-    printerMeta,
   } from "$/stores/app";
   import {
     type LabelUnit,
@@ -528,7 +527,7 @@
   });
 
   $effect(() => {
-    fabricCanvas?.setPrintheadSize(LabelPropsUtils.getPrintheadSize($printerInfo, $printerMeta));
+    fabricCanvas?.setPrintheadSize($printerInfo.printheadWidth ?? -1);
   });
 
   $effect(() => {

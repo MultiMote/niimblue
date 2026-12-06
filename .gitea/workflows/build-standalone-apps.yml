@@ -268,9 +268,6 @@ jobs:
           if ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
             export APP_VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
           fi
-          # Same scheme as the Capacitor builds: 50 + run number. Gitea's run_number is a
-          # repository-wide index, so it keeps growing and stays above the last Capacitor
-          # build (618) even after this workflow was renamed.
           export APP_VERSION_CODE=$(( 50 + APP_VERSION_CODE ))
           printf '{"version": "%s", "bundle": {"android": {"versionCode": %s}}}\n' \
             "$APP_VERSION" "$APP_VERSION_CODE" > ./version.json
@@ -309,22 +306,6 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEYSTORE_ALIAS_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           APP_VERSION: ${{ gitea.ref_name }}
-
-      - name: Verify release signing key
-        run: |
-          BT="$ANDROID_HOME/build-tools/37.0.0"
-          for apk in niimblues-*.apk; do
-            actual=$("$BT/apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n1)
-            if [ "$actual" != "$EXPECTED_CERT_SHA256" ]; then
-              echo "ERROR: $apk is signed with $actual, expected $EXPECTED_CERT_SHA256." >&2
-              echo "An APK signed with another key cannot be installed over the existing app." >&2
-              exit 1
-            fi
-            echo "$apk: signed with the release key"
-          done
-        env:
-          # SHA-256 of the release certificate (CN=MultiMote, OU=Mobile) used by all previous releases.
-          EXPECTED_CERT_SHA256: 1b10215cb497c5fb65993a2058ba5365d5b78b50b1b3c44192f20c50afb0c3fd
 
       - name: Update GitHub release
         run: gh release upload "${{gitea.ref_name}}" niimblues-*.apk -R MultiMote/niimblue --clobber

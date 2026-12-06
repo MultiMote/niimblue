@@ -4,9 +4,6 @@ import type { PlatformConnectOptions, PlatformTransport } from "$/platform/types
 import { NiimbotTauriBleClient } from "./ble_client";
 import { NiimbotTauriSerialClient } from "./serial_client";
 
-/** Native transports are provided by the host, so the browser transports are not offered. */
-export const webTransportsEnabled = false;
-
 /** Transports provided by the Tauri host. */
 export const platformTransports: PlatformTransport[] = [
   {

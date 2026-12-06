@@ -3,8 +3,6 @@
     AutoShutdownTime,
     LabelType,
     SoundSettingsItemType,
-    Utils,
-    type AvailableTransports,
   } from "@mmote/niimbluelib";
   import {
     printerClient,
@@ -30,10 +28,9 @@
   import { LabelPropsUtils } from "$/utils/label_props_utils";
   import FirmwareUpdater from "$/components/basic/FirmwareUpdater.svelte";
   import PrinterVerboseInfo from "$/components/dialogs/PrinterVerboseInfo.svelte";
-  import { platformTransports, connectPlatformClient, webTransportsEnabled } from "$platform";
+  import { platformTransports, connectPlatformClient } from "$platform";
 
-  let connectionType = $state<ConnectionType>("bluetooth");
-  let featureSupport = $state<AvailableTransports>({ webBluetooth: false, webSerial: false, capacitorBle: false }); // niimbluelib still reports this flag; it is always false in Tauri/web builds
+  let connectionType = $state<ConnectionType | null>("bluetooth");
   let verboseInfoShow = $state<boolean>(false);
 
   const percentage = (cur?: number, total?: number) => {
@@ -45,6 +42,10 @@
   };
 
   const onConnectClicked = async () => {
+    if (!connectionType) {
+      return;
+    }
+
     initClient(connectionType);
     connectionState.set("connecting");
 
@@ -82,26 +83,6 @@
     connectionType = c;
   };
 
-  const availableConnectionType = (type: ConnectionType): boolean => {
-    switch (type) {
-      case "bluetooth":
-        return webTransportsEnabled && featureSupport.webBluetooth;
-      case "serial":
-        return webTransportsEnabled && featureSupport.webSerial;
-      default:
-        return platformTransports.some((transport) => transport.type === type);
-    }
-  };
-
-  const fallbackConnectionType = (): ConnectionType => {
-    if (webTransportsEnabled) {
-      if (featureSupport.webBluetooth) return "bluetooth";
-      if (featureSupport.webSerial) return "serial";
-    }
-
-    return platformTransports[0]?.type ?? "bluetooth";
-  };
-
   const batteryIcon = (value: number): MaterialIcon => {
     if (value >= 90) return "battery_full";
     if (value >= 65) return "battery_5_bar";
@@ -125,18 +106,12 @@
   };
 
   onMount(() => {
-    featureSupport = Utils.getAvailableTransports();
+    const savedType = LocalStoragePersistence.loadLastConnectionType();
+    const isSavedTypeValid = savedType && platformTransports.some((transport) => transport.type === savedType);
 
-    connectionType = LocalStoragePersistence.loadLastConnectionType() ?? fallbackConnectionType();
+    connectionType = isSavedTypeValid ? savedType : (platformTransports[0]?.type ?? null);
 
-    if (!availableConnectionType(connectionType)) {
-      connectionType = fallbackConnectionType();
-    }
-
-    if (
-      $automation?.autoConnect &&
-      platformTransports.some((t) => t.type === connectionType)
-    ) {
+    if ($automation?.autoConnect && platformTransports.some((t) => t.type === connectionType)) {
       void onConnectClicked();
     }
   });
@@ -257,16 +232,17 @@
       </div>
 
       <div class="input-group input-group-sm mt-1">
-        <span class="input-group-text ">{$tr("connector.settings.auto_shutdown")}</span>
-        <select class="form-select form-select-sm" value={ $printerInfo.settings.autoShutdownTime} onchange={(e) =>
-            $printerClient.setAutoShutdownTime(Number(e.currentTarget.value))}>
+        <span class="input-group-text">{$tr("connector.settings.auto_shutdown")}</span>
+        <select
+          class="form-select form-select-sm"
+          value={$printerInfo.settings.autoShutdownTime}
+          onchange={(e) => $printerClient.setAutoShutdownTime(Number(e.currentTarget.value))}>
           <option value={AutoShutdownTime.ShutdownTime1}>15 {$tr("connector.settings.auto_shutdown.min")}</option>
           <option value={AutoShutdownTime.ShutdownTime2}>30 {$tr("connector.settings.auto_shutdown.min")}</option>
           <option value={AutoShutdownTime.ShutdownTime3}>45 / 60 {$tr("connector.settings.auto_shutdown.min")}</option>
           <option value={AutoShutdownTime.ShutdownTime4}>60 / ∞ {$tr("connector.settings.auto_shutdown.min")}</option>
         </select>
       </div>
-
 
       <button class="btn btn-sm btn-outline-secondary w-100 mt-3" onclick={() => (verboseInfoShow = true)}
         >{$tr("connector.open_verbose")}</button>
@@ -289,7 +265,8 @@
         type="button"
         data-bs-toggle="collapse"
         data-bs-target="#tests">
-        {$tr("debug.title")} <MdIcon icon="expand_more" />
+        {$tr("debug.title")}
+        <MdIcon icon="expand_more" />
       </button>
 
       <div class="collapse" id="tests">
@@ -316,24 +293,6 @@
       ></MdIcon>
     </span>
   {:else}
-    {#if webTransportsEnabled && featureSupport.webBluetooth}
-      <button
-        disabled={$connectionState === "connecting"}
-        class="btn text-nowrap {connectionType === 'bluetooth' ? 'btn-light' : 'btn-outline-secondary'}"
-        onclick={() => switchConnectionType("bluetooth")}>
-        <MdIcon icon="bluetooth" />
-        {$tr("connector.bluetooth")}
-      </button>
-    {/if}
-    {#if webTransportsEnabled && featureSupport.webSerial}
-      <button
-        disabled={$connectionState === "connecting"}
-        class="btn text-nowrap {connectionType === 'serial' ? 'btn-light' : 'btn-outline-secondary'}"
-        onclick={() => switchConnectionType((connectionType = "serial"))}>
-        <MdIcon icon="usb" />
-        {$tr("connector.serial")}
-      </button>
-    {/if}
     {#each platformTransports as transport (transport.type)}
       <button
         disabled={$connectionState === "connecting"}
@@ -348,10 +307,7 @@
   {#if $connectionState !== "connected"}
     <button
       class="btn btn-primary"
-      disabled={$connectionState === "connecting" ||
-        (!featureSupport.webBluetooth &&
-          !featureSupport.webSerial &&
-          platformTransports.length === 0)}
+      disabled={$connectionState === "connecting" || platformTransports.length === 0 }
       onclick={onConnectClicked}>
       <MdIcon icon="power" />
     </button>

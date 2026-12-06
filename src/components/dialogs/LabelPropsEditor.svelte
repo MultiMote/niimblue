@@ -69,13 +69,7 @@
 
     const printWidth = labelProps.printDirection == "left" ? labelPxSize.height : labelPxSize.width;
 
-    let headSize = -1;
-
-    if ($printerInfo?.printheadWidth !== undefined) {
-      headSize = $printerInfo.printheadWidth;
-    } else if ($printerMeta?.printheadPixels !== undefined) {
-      headSize = $printerMeta.printheadPixels;
-    }
+    let headSize = $printerInfo.printheadWidth ?? -1;
 
     if (headSize > 0) {
       if (printWidth > headSize) {
