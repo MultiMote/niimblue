@@ -35,8 +35,8 @@ fn save_with_dialog(app: &tauri::AppHandle, filename: &str, data_b64: &str) -> R
   Ok(())
 }
 
-/// Writes the file into the app cache directory and opens the Android share
-/// sheet via tauri-plugin-sharekit.
+/// Writes the file into a subdirectory of the app cache directory and opens the
+/// Android share sheet via tauri-plugin-sharekit.
 #[cfg(target_os = "android")]
 async fn share_file_from_cache(
   app: &tauri::AppHandle,
@@ -48,12 +48,13 @@ async fn share_file_from_cache(
   use tauri_plugin_sharekit::ShareExt;
 
   let cache_dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
-  std::fs::create_dir_all(&cache_dir).map_err(|e| e.to_string())?;
-  let path = cache_dir.join(filename);
+  let dir = cache_dir.join("export");
+  std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+  let path = dir.join(filename);
   std::fs::write(&path, bytes).map_err(|e| format!("Failed to write {}: {e}", path.display()))?;
 
   let window: WebviewWindow<_> = app.webview_windows().values().next().unwrap().clone();
-  app
+  let result = app
     .share()
     .share_file(
       window,
@@ -65,7 +66,11 @@ async fn share_file_from_cache(
       },
     )
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string());
+
+  let _ = std::fs::remove_file(&path);
+
+  result
 }
 
 /// Saves an exported file through the OS.
