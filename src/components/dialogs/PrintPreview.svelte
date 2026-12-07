@@ -888,7 +888,7 @@
         onClick={toggleSavedProp} />
     </div>
 
-    <div class="input-group input-group-sm">
+    <div class="input-group reflow offset-input-row input-group-sm">
       <span class="input-group-text">{$tr("preview.offset")}</span>
       <span class="input-group-text"><MdIcon icon="unfold_more" class="r-90" /></span>
       <input
@@ -968,5 +968,29 @@
     width: 1%;
     height: unset;
     padding: 0 1rem;
+  }
+
+  /* Break compact input rows on mobile. */
+  @media (max-width: 576px) {
+    .input-group.reflow {
+      display: grid;
+      gap: 0.1rem;
+    }
+
+    /* Disable attach */
+    .offset-input-row {
+      grid-template-columns: auto auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+
+      > :global(*) {
+        width: auto;
+        min-width: 0;
+        margin-left: 0 !important;
+        border-radius: var(--bs-border-radius-sm) !important;
+      }
+
+      > .form-select {
+        grid-column: 1 / -2;
+      }
+    }
   }
 </style>

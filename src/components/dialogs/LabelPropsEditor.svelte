@@ -486,7 +486,7 @@
     </div>
   {/if}
 
-  <div class="input-group input-group-sm mb-2">
+  <div class="input-group reflow offset-input-row input-group-sm mb-2">
     <span class="input-group-text">{$tr("preview.offset")}</span>
     <span class="input-group-text"><MdIcon icon="unfold_more" class="r-90" /></span>
     <input class="form-control" type="number" bind:value={offset.x} onchange={onOffsetChange} />
@@ -508,7 +508,7 @@
   </div>
 
   {#each inputAreas as area, idx (idx)}
-    <div class="input-group input-group-sm mb-2">
+    <div class="input-group reflow area-input-row input-group-sm mb-2">
       <span class="input-group-text">X</span>
       <input class="form-control" type="number" min="0" step="0.1" bind:value={area.x} />
       <span class="input-group-text">Y</span>
@@ -538,7 +538,7 @@
     </select>
   </div>
 
-  <div class="input-group flex-nowrap input-group-sm">
+  <div class="input-group reflow title-barcode-input-row flex-nowrap input-group-sm">
     <span class="input-group-text">{$tr("params.label.label_title")}</span>
     <input class="form-control" type="text" bind:value={title} />
     <span class="input-group-text">{$tr("params.label.barcode")}</span>
@@ -568,6 +568,50 @@
     height: 1.5em;
     width: 1.5em;
     background-size: cover;
+  }
+
+  /* Break compact input rows on mobile. */
+  @media (max-width: 576px) {
+    .input-group.reflow {
+      display: grid;
+      gap: 0.1rem;
+
+      /* Disable attach */
+      > :global(*) {
+        width: auto;
+        min-width: 0;
+        margin-left: 0 !important;
+        border-radius: var(--bs-border-radius-sm) !important;
+      }
+    }
+
+    .offset-input-row {
+      grid-template-columns: auto auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+
+      > .form-select {
+        grid-column: 1 / -1;
+      }
+    }
+
+
+    .area-input-row {
+      grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+
+      > .btn {
+        grid-column: 2 / -1;
+        justify-self: end;
+      }
+    }
+
+
+    .title-barcode-input-row {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+
+      > input:first-of-type {
+        grid-column: 2 / -1;
+      }
+    }
+
   }
 
   .tail-pos-switch .svg-icon {
