@@ -199,8 +199,11 @@
     const headSize = $printerInfo.printheadWidth ?? -1;
 
     if (headSize > 0) {
-      targetWidth =
-        labelProps.printDirection === "top" ? Math.min(targetWidth, headSize) : Math.min(targetHeight, headSize);
+      if (labelProps.printDirection === "top"){
+        targetWidth = Math.min(targetWidth, headSize);
+      } else {
+        targetHeight = Math.min(targetHeight, headSize);
+      }
     }
 
     const trimmed = targetWidth !== width || targetHeight !== height;
