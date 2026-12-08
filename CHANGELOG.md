@@ -16,6 +16,7 @@
 * Translations are imported dynamically now.
 * Moved page buttons in print preview to canvas bottom.
 * Allow rotate barcode and qrcode by 90 degrees.
+* Allow import labels directly to canvas.
 
 # 2026.10.1
 

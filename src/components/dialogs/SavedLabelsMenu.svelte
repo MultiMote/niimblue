@@ -172,13 +172,7 @@
     saveLabels(result);
   };
 
-  const onLoadClicked = async () => {
-    if (selectedIndex === -1) {
-      return;
-    }
-
-    const label = savedLabels[selectedIndex];
-
+  const loadLabel = async (label: ExportedLabelTemplate) => {
     let message = "";
 
     if (hasUnsavedChanges) {
@@ -205,9 +199,39 @@
 
     onLoadRequested(label);
     modalRef.hide();
+  }
+
+  const onLoadClicked = async () => {
+    if (selectedIndex === -1) {
+      return;
+    }
+
+    await loadLabel(savedLabels[selectedIndex]);
   };
 
-  const onImportClicked = async () => {
+  const onImportToCanvasClicked = async () => {
+    try {
+      const contents = await FileUtils.pickAndReadSingleTextFile("json");
+      const rawData = JSON.parse(contents);
+      const imported = FileUtils.parseSingleOrList(rawData, ExportedLabelTemplateSchema);
+
+      if(imported.kind === "single") {
+        await loadLabel(imported.item);
+      } else if(imported.items.length > 0) {
+        await loadLabel(imported.items[0]);
+      }
+
+      modalRef.hide();
+    } catch (e) {
+      if (e instanceof z.ZodError) {
+        Toasts.zodErrors(e, "Label import error:");
+      } else {
+        Toasts.error(e);
+      }
+    }
+  };
+
+  const onImportToListClicked = async () => {
     try {
       const contents = await FileUtils.pickAndReadSingleTextFile("json");
       const rawData = JSON.parse(contents);
@@ -330,10 +354,29 @@
   </div>
 
   <div class="mb-1 d-flex align-items-center gap-1">
-    <button class="btn btn-sm btn-outline-secondary" onclick={onImportClicked}>
-      <MdIcon icon="data_object" />
-      {$tr("params.saved_labels.load.json")}
-    </button>
+    <div class="btn-group btn-group-sm">
+      <button
+        type="button"
+        class="btn btn-outline-secondary dropdown-toggle"
+        data-bs-toggle="dropdown"
+        aria-expanded="false">
+        <MdIcon icon="data_object" />
+        {$tr("params.saved_labels.load.json")}
+      </button>
+      <ul class="dropdown-menu">
+        <li>
+          <button class="dropdown-item" onclick={onImportToCanvasClicked}>
+            {$tr("params.saved_labels.load.json.canvas")}
+          </button>
+        </li>
+        <li>
+          <button class="dropdown-item" onclick={onImportToListClicked}>
+            {$tr("params.saved_labels.load.json.list")}
+          </button>
+        </li>
+      </ul>
+    </div>
+
     <div class="btn-group btn-group-sm">
       <button
         type="button"
