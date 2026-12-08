@@ -7,7 +7,7 @@
   import { blePickerState, closeBlePicker } from "./picker";
 
   const SCAN_TIMEOUT_MS = 15_000;
-  const deviceNameRegex = /-[A-Z]\d+$/; // Well, that's stupid, but it covers all models
+  const deviceNameRegex = /-[A-Z0-9]+$/; // Well, that's stupid, but it covers all models
 
   let devices = $state<BleDevice[]>([]);
   let scanning = $state(false);
