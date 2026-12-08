@@ -33,13 +33,6 @@ const NiimbotCloudResponse = z.object({
 });
 
 export class LabelPropsUtils {
-  static getPrintheadSize(printerInfo?: PrinterInfo, printerMeta?: PrinterModelMeta): number {
-    if (printerInfo?.printheadWidth !== undefined) {
-      return printerInfo.printheadWidth;
-    }
-    return printerMeta?.printheadPixels ?? -1;
-  }
-
   static getDpi(printerInfo?: PrinterInfo, printerMeta?: PrinterModelMeta): StandardDpi {
     if (printerInfo?.resolutionClass !== undefined) {
       return printerInfo.resolutionClass === ResolutionClass.DPI300 ? 300 : 203;

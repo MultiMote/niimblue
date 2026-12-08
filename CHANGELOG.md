@@ -1,5 +1,9 @@
 # 2026.11.0
 
+* Offline apps rework:
+* All apps now use Tauri (Android app used Capacitor).
+* All apps now use native Bluetooth / Serial (instead of Web Bluetooth and Serial).
+* Add linux support.
 * Offline ZPL import/export.
 * Add webp to image filter.
 * Store size unit and dpmm in current label parameters (it was previously stored in pixels).
@@ -11,6 +15,8 @@
 * The font size has been reduced for preset and template names.
 * Translations are imported dynamically now.
 * Moved page buttons in print preview to canvas bottom.
+* Allow rotate barcode and qrcode by 90 degrees.
+* Allow import labels directly to canvas.
 
 # 2026.10.1
 

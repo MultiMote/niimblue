@@ -1,5 +1,5 @@
 import * as fabric from "fabric";
-import { GRID_SIZE, OBJECT_DEFAULTS } from "$/defaults";
+import { GRID_SIZE } from "$/defaults";
 import type { MoveDirection } from "$/types";
 
 export class LabelDesignerUtils {
@@ -24,7 +24,7 @@ export class LabelDesignerUtils {
 
       cloned.top += GRID_SIZE;
       cloned.left += GRID_SIZE;
-      cloned.snapAngle = OBJECT_DEFAULTS.snapAngle;
+      cloned.snapAngle = obj.snapAngle;
 
       clonedList.push(cloned);
     }

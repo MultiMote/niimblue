@@ -1,11 +1,8 @@
 <script lang="ts">
   import {
-  AutoShutdownTime,
+    AutoShutdownTime,
     LabelType,
-    NiimbotCapacitorBleClient,
     SoundSettingsItemType,
-    Utils,
-    type AvailableTransports,
   } from "@mmote/niimbluelib";
   import {
     printerClient,
@@ -31,9 +28,9 @@
   import { LabelPropsUtils } from "$/utils/label_props_utils";
   import FirmwareUpdater from "$/components/basic/FirmwareUpdater.svelte";
   import PrinterVerboseInfo from "$/components/dialogs/PrinterVerboseInfo.svelte";
+  import { platformTransports, connectPlatformClient } from "$platform";
 
-  let connectionType = $state<ConnectionType>("bluetooth");
-  let featureSupport = $state<AvailableTransports>({ webBluetooth: false, webSerial: false, capacitorBle: false });
+  let connectionType = $state<ConnectionType | null>("bluetooth");
   let verboseInfoShow = $state<boolean>(false);
 
   const percentage = (cur?: number, total?: number) => {
@@ -45,18 +42,23 @@
   };
 
   const onConnectClicked = async () => {
+    if (!connectionType) {
+      return;
+    }
+
     initClient(connectionType);
     connectionState.set("connecting");
 
     try {
-      if ($printerClient instanceof NiimbotCapacitorBleClient && $automation?.autoConnectDeviceId !== undefined) {
-        await $printerClient.connect({ deviceId: $automation.autoConnectDeviceId });
-      } else {
-        await $printerClient.connect();
-      }
+      await connectPlatformClient($printerClient, {
+        deviceId: $automation?.autoConnectDeviceId,
+      });
     } catch (e) {
       connectionState.set("disconnected");
-      Toasts.error(e);
+
+      if (!(e instanceof Error && e.name === "AbortError")) {
+        Toasts.error(e);
+      }
     }
   };
 
@@ -104,22 +106,13 @@
   };
 
   onMount(() => {
-    featureSupport = Utils.getAvailableTransports();
+    const savedType = LocalStoragePersistence.loadLastConnectionType();
+    const isSavedTypeValid = savedType && platformTransports.some((transport) => transport.type === savedType);
 
-    connectionType = LocalStoragePersistence.loadLastConnectionType() ?? "bluetooth";
+    connectionType = isSavedTypeValid ? savedType : (platformTransports[0]?.type ?? null);
 
-    if (!featureSupport.capacitorBle && connectionType === "capacitor-ble") {
-      connectionType = "bluetooth";
-    }
-    if (!featureSupport.webSerial && connectionType === "serial") {
-      connectionType = "bluetooth";
-    }
-    if (!featureSupport.webBluetooth && connectionType === "bluetooth" && featureSupport.capacitorBle) {
-      connectionType = "capacitor-ble";
-    }
-
-    if ($automation !== undefined && $automation.autoConnect && connectionType === "capacitor-ble") {
-      onConnectClicked();
+    if ($automation?.autoConnect && platformTransports.some((t) => t.type === connectionType)) {
+      void onConnectClicked();
     }
   });
 </script>
@@ -239,16 +232,17 @@
       </div>
 
       <div class="input-group input-group-sm mt-1">
-        <span class="input-group-text ">{$tr("connector.settings.auto_shutdown")}</span>
-        <select class="form-select form-select-sm" value={ $printerInfo.settings.autoShutdownTime} onchange={(e) =>
-            $printerClient.setAutoShutdownTime(Number(e.currentTarget.value))}>
+        <span class="input-group-text">{$tr("connector.settings.auto_shutdown")}</span>
+        <select
+          class="form-select form-select-sm"
+          value={$printerInfo.settings.autoShutdownTime}
+          onchange={(e) => $printerClient.setAutoShutdownTime(Number(e.currentTarget.value))}>
           <option value={AutoShutdownTime.ShutdownTime1}>15 {$tr("connector.settings.auto_shutdown.min")}</option>
           <option value={AutoShutdownTime.ShutdownTime2}>30 {$tr("connector.settings.auto_shutdown.min")}</option>
           <option value={AutoShutdownTime.ShutdownTime3}>45 / 60 {$tr("connector.settings.auto_shutdown.min")}</option>
           <option value={AutoShutdownTime.ShutdownTime4}>60 / ∞ {$tr("connector.settings.auto_shutdown.min")}</option>
         </select>
       </div>
-
 
       <button class="btn btn-sm btn-outline-secondary w-100 mt-3" onclick={() => (verboseInfoShow = true)}
         >{$tr("connector.open_verbose")}</button>
@@ -271,7 +265,8 @@
         type="button"
         data-bs-toggle="collapse"
         data-bs-target="#tests">
-        {$tr("debug.title")} <MdIcon icon="expand_more" />
+        {$tr("debug.title")}
+        <MdIcon icon="expand_more" />
       </button>
 
       <div class="collapse" id="tests">
@@ -284,7 +279,7 @@
     </div>
 
     <span class="input-group-text">
-      {#if connectionType === "serial"}
+      {#if connectionType === "serial" || connectionType === "platform-serial"}
         <MdIcon icon="usb" />
       {:else}
         <MdIcon icon="bluetooth" />
@@ -298,40 +293,21 @@
       ></MdIcon>
     </span>
   {:else}
-    {#if featureSupport.webBluetooth}
+    {#each platformTransports as transport (transport.type)}
       <button
         disabled={$connectionState === "connecting"}
-        class="btn text-nowrap {connectionType === 'bluetooth' ? 'btn-light' : 'btn-outline-secondary'}"
-        onclick={() => switchConnectionType("bluetooth")}>
-        <MdIcon icon="bluetooth" />
-        {$tr("connector.bluetooth")}
+        class="btn text-nowrap {connectionType === transport.type ? 'btn-light' : 'btn-outline-secondary'}"
+        onclick={() => switchConnectionType(transport.type)}>
+        <MdIcon icon={transport.icon} />
+        {$tr(transport.labelKey)}
       </button>
-    {/if}
-    {#if featureSupport.webSerial}
-      <button
-        disabled={$connectionState === "connecting"}
-        class="btn text-nowrap {connectionType === 'serial' ? 'btn-light' : 'btn-outline-secondary'}"
-        onclick={() => switchConnectionType((connectionType = "serial"))}>
-        <MdIcon icon="usb" />
-        {$tr("connector.serial")}
-      </button>
-    {/if}
-    {#if featureSupport.capacitorBle}
-      <button
-        disabled={$connectionState === "connecting"}
-        class="btn text-nowrap {connectionType === 'capacitor-ble' ? 'btn-light' : 'btn-outline-secondary'}"
-        onclick={() => switchConnectionType((connectionType = "capacitor-ble"))}>
-        <MdIcon icon="usb" />
-        Capacitor BLE
-      </button>
-    {/if}
+    {/each}
   {/if}
 
   {#if $connectionState !== "connected"}
     <button
       class="btn btn-primary"
-      disabled={$connectionState === "connecting" ||
-        (!featureSupport.capacitorBle && !featureSupport.webBluetooth && !featureSupport.webSerial)}
+      disabled={$connectionState === "connecting" || platformTransports.length === 0 }
       onclick={onConnectClicked}>
       <MdIcon icon="power" />
     </button>

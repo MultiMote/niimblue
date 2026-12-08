@@ -1,4 +1,5 @@
 const GITHUB_REPO = "MultiMote/niimblue";
+const SNAPSHOT_RELEASE_TAG = "snapshot";
 const LATEST_RELEASE_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
 const CHANGELOG_URL = `https://raw.githubusercontent.com/${GITHUB_REPO}/main/CHANGELOG.md`;
 
@@ -12,6 +13,9 @@ export const updateInfo = $state({
 });
 
 const normalizeVersion = (version: string): string => version.trim().replace(/^v/, "");
+
+// Snapshot builds use 0.0.<run number> versions and only update by newer snapshots.
+const isSnapshotVersion = (version: string): boolean => normalizeVersion(version).split(".")[0] === "0";
 
 const compareVersions = (a: string, b: string): number => {
   const pa = a.split(".").map((part) => Number.parseInt(part, 10) || 0);
@@ -30,11 +34,16 @@ const compareVersions = (a: string, b: string): number => {
 
 let updateChecked = false;
 
-export const checkForUpdates = async (currentVersion: string): Promise<void> => {
+export const checkForUpdates = async (currentVersion: string, releaseTag?: string): Promise<void> => {
   if (!currentVersion || updateChecked) {
     return;
   }
   updateChecked = true;
+
+  const isSnapshot = releaseTag === SNAPSHOT_RELEASE_TAG || isSnapshotVersion(currentVersion);
+  if (isSnapshot) {
+    return;
+  }
 
   try {
     const response = await fetch(LATEST_RELEASE_URL);

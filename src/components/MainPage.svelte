@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { Utils } from "@mmote/niimbluelib";
   import BrowserWarning from "$/components/basic/BrowserWarning.svelte";
   import LabelDesigner from "$/components/LabelDesigner.svelte";
   import PrinterConnector from "$/components/PrinterConnector.svelte";
@@ -12,22 +11,27 @@
   import AppPrompt from "$/components/dialogs/AppPrompt.svelte";
   import AppConfirm from "$/components/dialogs/AppConfirm.svelte";
   import LabelRfidIdentifier from "$/components/LabelRfidIdentifier.svelte";
+  import PlatformBleDevicePicker from "$platform/BleDevicePicker.svelte";
+  import PlatformSerialDevicePicker from "$platform/SerialDevicePicker.svelte";
+  import { isStandaloneApp } from "$/utils/browser.svelte";
 
   // eslint-disable-next-line no-undef
   const appCommit = __APP_COMMIT__;
   // eslint-disable-next-line no-undef
   const appVersion = __APP_VERSION__;
   // eslint-disable-next-line no-undef
+  const appReleaseTag = __APP_RELEASE_TAG__;
+  // eslint-disable-next-line no-undef
   const buildDate = __BUILD_DATE__;
 
-  let isStandalone = Utils.getAvailableTransports().capacitorBle || "__TAURI__" in window;
+  const isStandalone = isStandaloneApp();
 
   let debugStuffShow = $state<boolean>(false);
   let changelogShow = $state<boolean>(false);
 
   onMount(() => {
     if (appVersion) {
-      checkForUpdates(appVersion);
+      checkForUpdates(appVersion, appReleaseTag);
     }
   });
 </script>
@@ -68,7 +72,9 @@
     </div>
     <div>
       {#if appVersion}
-        <a class="text-secondary" href="https://github.com/MultiMote/niimblue/releases/tag/{appVersion}">
+        <a
+          class="text-secondary"
+          href="https://github.com/MultiMote/niimblue/releases/tag/{appReleaseTag || appVersion}">
           {appVersion}
         </a>
         {#if updateInfo.updateAvailable}
@@ -89,7 +95,7 @@
     </div>
     <div>
       <a class="text-secondary" href="https://github.com/MultiMote/niimblue">{$tr("main.code")}</a>
-      <button class="text-secondary btn btn-link p-0" onclick={() => debugStuffShow = true}>
+      <button class="text-secondary btn btn-link p-0" onclick={() => (debugStuffShow = true)}>
         <MdIcon icon="bug_report" />
       </button>
     </div>
@@ -107,6 +113,10 @@
 <AppPrompt />
 
 <AppConfirm />
+
+<PlatformBleDevicePicker />
+
+<PlatformSerialDevicePicker />
 
 <style>
   .niim {

@@ -1,0 +1,332 @@
+name: Build and publish standalone apps
+
+on:
+  push:
+    tags:
+      - '*'
+
+  workflow_dispatch:
+
+env:
+  TAURI_PROJECT_DIR: ./standalone-apps/tauri
+  # Tags publish to their own release, branch runs to "snapshot".
+  RELEASE_TAG: ${{ gitea.ref_type == 'tag' && gitea.ref_name || 'snapshot' }}
+  APP_VERSION: ${{ gitea.ref_type == 'tag' && gitea.ref_name || format('0.0.{0}', gitea.run_number) }}
+  BINARY_BASENAME: ${{ gitea.ref_type == 'tag' && format('niimblues-{0}', gitea.ref_name) || 'niimblues' }}
+  # Snapshot builds get their own package id and name so they install alongside the release app.
+  ANDROID_APPLICATION_ID: ${{ gitea.ref_type == 'tag' && 'ru.mmote.niimblues' || 'ru.mmote.niimblues.snapshot' }}
+  ANDROID_APP_LABEL: ${{ gitea.ref_type == 'tag' && 'NiimBlues' || 'NiimBlues Snapshot' }}
+
+jobs:
+  create-release:
+    runs-on: ubuntu-latest
+    if: github.repository == 'MultiMote/niimblue'
+
+    steps:
+      - name: Setup GitHub CLI
+        if: gitea.ref_type == 'tag'
+        uses: dev-hanz-ops/install-gh-cli-action@v0.2.1
+        with:
+          gh-cli-version: 2.72.0
+
+      - name: Create draft release if it does not exist
+        if: gitea.ref_type == 'tag'
+        run: |
+          if ! gh release view "$RELEASE_TAG" -R "$REPO" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" \
+              -R "$REPO" \
+              --target "$SHA" \
+              --draft \
+              --title "$RELEASE_TAG" \
+              --notes ""
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GH_UPLOAD_TOKEN }}
+          REPO: MultiMote/niimblue
+          SHA: ${{ gitea.sha }}
+
+  build-android-app:
+    runs-on: ubuntu-latest
+    needs: create-release
+    if: github.repository == 'MultiMote/niimblue'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup GitHub CLI
+        uses: dev-hanz-ops/install-gh-cli-action@v0.2.1
+        with:
+          gh-cli-version: 2.72.0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "25"
+          cache: npm
+          cache-dependency-path: ./package-lock.json
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platforms;android-37.0 build-tools;37.0.0 ndk;29.0.14206865 cmake;3.31.6'
+          log-accepted-android-sdk-licenses: false
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ env.TAURI_PROJECT_DIR }}/src-tauri
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install tauri dependencies
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: npm ci
+
+      - name: Build niimblue www
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: npm run build-www
+        env:
+          COMMIT_HASH: ${{ gitea.sha }}
+          COMMIT_TAG: ${{ env.APP_VERSION }}
+          COMMIT_RELEASE_TAG: ${{ env.RELEASE_TAG }}
+
+      - name: Write version
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: |
+          export APP_VERSION="${APP_VERSION#v}"
+          # Fall back to the manifest version when the ref name is not a version.
+          if ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            export APP_VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          fi
+          export APP_VERSION_CODE=$(( 50 + APP_VERSION_CODE ))
+          printf '{"version": "%s", "bundle": {"android": {"versionCode": %s}}}\n' \
+            "$APP_VERSION" "$APP_VERSION_CODE" > ./version.json
+        env:
+          APP_VERSION_CODE: ${{ gitea.run_number }}
+
+      - name: Build tauri android app
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: npm run tauri -- android build --apk --split-per-abi --config ./version.json
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
+          ORG_GRADLE_PROJECT_niimbluesApplicationId: ${{ env.ANDROID_APPLICATION_ID }}
+          ORG_GRADLE_PROJECT_niimbluesAppLabel: ${{ env.ANDROID_APP_LABEL }}
+
+      - name: Decode Keystore
+        run: mkdir -p .keystore && echo $KEYSTORE_BASE_64 | base64 -d > .keystore/keystore.jks
+        env:
+          KEYSTORE_BASE_64: ${{ secrets.KEYSTORE_BASE_64 }}
+
+      - name: Sign apks
+        run: |
+          BT="$ANDROID_HOME/build-tools/37.0.0"
+          APK_BASE="$TAURI_PROJECT_DIR/src-tauri/gen/android/app/build/outputs/apk"
+          sign() {
+            "$BT/zipalign" -f 4 "$1" aligned.apk
+            "$BT/apksigner" sign \
+              --ks .keystore/keystore.jks \
+              --ks-key-alias "$KEYSTORE_ALIAS" \
+              --ks-pass "pass:$KEYSTORE_PASSWORD" \
+              --key-pass "pass:$KEYSTORE_ALIAS_PASSWORD" \
+              --out "$2" \
+              aligned.apk
+          }
+          for abi in arm64 arm x86 x86_64; do
+            sign "$APK_BASE/$abi/release/app-$abi-release-unsigned.apk" "$BINARY_BASENAME-$abi.apk"
+          done
+        env:
+          KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_ALIAS_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+
+      - name: Update GitHub release
+        run: gh release upload "$RELEASE_TAG" ${BINARY_BASENAME}*.apk -R MultiMote/niimblue --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GH_UPLOAD_TOKEN }}
+
+  build-windows-app:
+    runs-on: ubuntu-latest
+    needs: create-release
+    if: github.repository == 'MultiMote/niimblue'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "25"
+          cache: npm
+          cache-dependency-path: ./package-lock.json
+
+      - name: Setup GitHub CLI
+        uses: dev-hanz-ops/install-gh-cli-action@v0.2.1
+        with:
+          gh-cli-version: 2.72.0
+
+      - name: Install build dependencies
+        run: sudo apt update && sudo apt install -y lld llvm clang
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Add cargo-xwin
+        run: cargo install --locked cargo-xwin
+
+      - name: Restore xwin windows-msvc-sysroot cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/cargo-xwin/windows-msvc-sysroot/
+          key: ${{ runner.os }}-cargo-xwin-windows-msvc-sysroot
+
+      - name: Cache windows-msvc-sysroot
+        run: cargo xwin cache windows-msvc-sysroot
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Tauri node dependencies
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: npm ci
+
+      - name: Build niimblue www
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: npm run build-www
+        env:
+          COMMIT_HASH: ${{ gitea.sha }}
+          COMMIT_TAG: ${{ env.APP_VERSION }}
+          COMMIT_RELEASE_TAG: ${{ env.RELEASE_TAG }}
+
+      - name: Write version
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: |
+          export APP_VERSION="${APP_VERSION#v}"
+          # Fall back to the manifest version when the ref name is not a version.
+          if ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            export APP_VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          fi
+          echo "{\"version\": \"$APP_VERSION\"}" > ./version.json
+
+      - name: Build app
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc --config ./version.json
+        env:
+          XWIN_CROSS_COMPILER: clang
+
+      - name: Compress release exe
+        run: |
+          mkdir -p "$RUNNER_TEMP/windows"
+          cp "$TAURI_PROJECT_DIR/src-tauri/target/x86_64-pc-windows-msvc/release/niimblues.exe" "$RUNNER_TEMP/windows/niimblues.exe"
+          (cd "$RUNNER_TEMP/windows" && zip -q "$RUNNER_TEMP/$BINARY_BASENAME.zip" niimblues.exe)
+
+      - name: Update GitHub release
+        run: gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/$BINARY_BASENAME.zip" -R MultiMote/niimblue --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GH_UPLOAD_TOKEN }}
+
+  build-linux-app:
+    runs-on: ubuntu-latest
+    needs: create-release
+    if: github.repository == 'MultiMote/niimblue'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "25"
+          cache: npm
+          cache-dependency-path: ./package-lock.json
+
+      - name: Setup GitHub CLI
+        uses: dev-hanz-ops/install-gh-cli-action@v0.2.1
+        with:
+          gh-cli-version: 2.72.0
+
+      - name: Install build dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libdbus-1-dev \
+            libudev-dev
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ${{ env.TAURI_PROJECT_DIR }}/src-tauri/target
+          key: ${{ runner.os }}-cargo-linux-${{ hashFiles(format('{0}/src-tauri/Cargo.lock', env.TAURI_PROJECT_DIR)) }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-linux-
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check code
+        run: npm run sv-check-tauri
+
+      - name: Install Tauri node dependencies
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: npm ci
+
+      - name: Build niimblue www
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: npm run build-www
+        env:
+          COMMIT_HASH: ${{ gitea.sha }}
+          COMMIT_TAG: ${{ env.APP_VERSION }}
+          COMMIT_RELEASE_TAG: ${{ env.RELEASE_TAG }}
+
+      - name: Write version
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: |
+          export APP_VERSION="${APP_VERSION#v}"
+          # Fall back to the manifest version when the ref name is not a version.
+          if ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            export APP_VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          fi
+          echo "{\"version\": \"$APP_VERSION\"}" > ./version.json
+
+      - name: Build app
+        working-directory: ${{ env.TAURI_PROJECT_DIR }}
+        run: npm run tauri build -- --config ./version.json
+
+      - name: Compress release binary
+        run: |
+          mkdir -p "$RUNNER_TEMP/linux"
+          cp "$TAURI_PROJECT_DIR/src-tauri/target/release/niimblues" "$RUNNER_TEMP/linux/niimblues"
+          tar -czf "$RUNNER_TEMP/$BINARY_BASENAME.tar.gz" -C "$RUNNER_TEMP/linux" niimblues
+
+      - name: Update GitHub release
+        run: gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/$BINARY_BASENAME.tar.gz" -R MultiMote/niimblue --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GH_UPLOAD_TOKEN }}
+
