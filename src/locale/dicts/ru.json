@@ -268,5 +268,22 @@
     "main.changelog.loading": "Загрузка...",
     "main.changelog.new_version": "Доступна новая версия",
     "main.changelog.title": "Чего нового",
-    "main.changelog.update": "Обновить"
+    "main.changelog.update": "Обновить",
+    "ble.picker.adapter_off": "Bluetooth отключен",
+    "ble.picker.adapter_missing": "Bluetooth адаптер не найден",
+    "ble.picker.connect": "Подключиться",
+    "ble.picker.connected": "подключен",
+    "ble.picker.no_devices": "Устройства не найдены",
+    "ble.picker.rescan": "Сканировать снова",
+    "ble.picker.scanning": "Сканирование...",
+    "ble.picker.show_all": "Показывать все устройства",
+    "ble.picker.stop": "Остановить",
+    "ble.picker.title": "Выбрать устройство",
+    "serial.picker.title": "Выбрать порт",
+    "serial.picker.no_ports": "Порты не найдены",
+    "serial.picker.refresh": "Обновить",
+    "serial.picker.loading": "Загрузка...",
+    "serial.picker.connect": "Подключиться",
+    "params.saved_labels.load.json.canvas": "В холст",
+    "params.saved_labels.load.json.list": "В список"
 }
