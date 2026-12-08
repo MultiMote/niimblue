@@ -96,14 +96,6 @@ jobs:
         working-directory: ${{ env.TAURI_PROJECT_DIR }}
         run: npm ci
 
-      - name: Build niimblue www
-        working-directory: ${{ env.TAURI_PROJECT_DIR }}
-        run: npm run build-www
-        env:
-          COMMIT_HASH: ${{ gitea.sha }}
-          COMMIT_TAG: ${{ env.APP_VERSION }}
-          COMMIT_RELEASE_TAG: ${{ env.RELEASE_TAG }}
-
       - name: Write version
         working-directory: ${{ env.TAURI_PROJECT_DIR }}
         run: |
@@ -125,6 +117,9 @@ jobs:
           NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
           ORG_GRADLE_PROJECT_niimbluesApplicationId: ${{ env.ANDROID_APPLICATION_ID }}
           ORG_GRADLE_PROJECT_niimbluesAppLabel: ${{ env.ANDROID_APP_LABEL }}
+          COMMIT_HASH: ${{ gitea.sha }}
+          COMMIT_TAG: ${{ env.APP_VERSION }}
+          COMMIT_RELEASE_TAG: ${{ env.RELEASE_TAG }}
 
       - name: Decode Keystore
         run: mkdir -p .keystore && echo $KEYSTORE_BASE_64 | base64 -d > .keystore/keystore.jks
@@ -206,14 +201,6 @@ jobs:
         working-directory: ${{ env.TAURI_PROJECT_DIR }}
         run: npm ci
 
-      - name: Build niimblue www
-        working-directory: ${{ env.TAURI_PROJECT_DIR }}
-        run: npm run build-www
-        env:
-          COMMIT_HASH: ${{ gitea.sha }}
-          COMMIT_TAG: ${{ env.APP_VERSION }}
-          COMMIT_RELEASE_TAG: ${{ env.RELEASE_TAG }}
-
       - name: Write version
         working-directory: ${{ env.TAURI_PROJECT_DIR }}
         run: |
@@ -228,6 +215,9 @@ jobs:
         working-directory: ${{ env.TAURI_PROJECT_DIR }}
         run: npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc --config ./version.json
         env:
+          COMMIT_HASH: ${{ gitea.sha }}
+          COMMIT_TAG: ${{ env.APP_VERSION }}
+          COMMIT_RELEASE_TAG: ${{ env.RELEASE_TAG }}
           XWIN_CROSS_COMPILER: clang
 
       - name: Compress release exe
@@ -297,14 +287,6 @@ jobs:
         working-directory: ${{ env.TAURI_PROJECT_DIR }}
         run: npm ci
 
-      - name: Build niimblue www
-        working-directory: ${{ env.TAURI_PROJECT_DIR }}
-        run: npm run build-www
-        env:
-          COMMIT_HASH: ${{ gitea.sha }}
-          COMMIT_TAG: ${{ env.APP_VERSION }}
-          COMMIT_RELEASE_TAG: ${{ env.RELEASE_TAG }}
-
       - name: Write version
         working-directory: ${{ env.TAURI_PROJECT_DIR }}
         run: |
@@ -318,6 +300,10 @@ jobs:
       - name: Build app
         working-directory: ${{ env.TAURI_PROJECT_DIR }}
         run: npm run tauri build -- --config ./version.json
+        env:
+          COMMIT_HASH: ${{ gitea.sha }}
+          COMMIT_TAG: ${{ env.APP_VERSION }}
+          COMMIT_RELEASE_TAG: ${{ env.RELEASE_TAG }}
 
       - name: Compress release binary
         run: |

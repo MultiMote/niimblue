@@ -4,6 +4,8 @@
   "version": "1.0.0",
   "identifier": "ru.mmote.niimblues",
   "build": {
+    "beforeDevCommand": "npm run dev-www",
+    "beforeBuildCommand": "npm run build-www",
     "frontendDist": "../www",
     "devUrl": "http://localhost:5173"
   },

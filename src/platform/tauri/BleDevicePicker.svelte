@@ -18,14 +18,43 @@
   /** Incremented to ignore results of a cancelled scan. */
   let scanGeneration = 0;
 
-  const visibleDevices = $derived(
-    [...devices]
-      .filter((device) => showAll || deviceNameRegex.test(device.name))
-      .sort(
-        (a, b) =>
-          Number(b.isConnected) - Number(a.isConnected) || (a.name || a.address).localeCompare(b.name || b.address),
-      ),
-  );
+  const filterDevices = (all: BleDevice[]): BleDevice[] => {
+    const byName = new Map<string, BleDevice[]>();
+
+    const nameFiltered = all.filter((device) => showAll || deviceNameRegex.test(device.name));
+
+    for (const device of nameFiltered) {
+      const group = byName.get(device.name);
+
+      if (group === undefined) {
+        byName.set(device.name, [device]);
+      } else {
+        group.push(device);
+      }
+    }
+
+    const result: BleDevice[] = [];
+
+    // BlueZ workaround.
+    // Printer has two addresses - BLE and Classic.
+    // On linux scanning returns both.
+    // If we have multiple devices with the same name, we only want to show device without services (BLE reported without services).
+    for (const group of byName.values()) {
+      const withoutServices = group.filter((device) => device.services.length === 0);
+      
+      if (withoutServices.length > 0 && withoutServices.length < group.length) {
+        result.push(...withoutServices);
+      } else {
+        result.push(...group);
+      }    
+    }
+
+    return result.sort(
+      (a, b) => Number(b.isConnected) - Number(a.isConnected) || (a.name || a.address).localeCompare(b.name || b.address),
+    );
+  };
+
+  const visibleDevices = $derived(filterDevices(devices));
 
   const selectedDevice = $derived(visibleDevices.find((device) => device.address === selectedAddress));
 
