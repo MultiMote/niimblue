@@ -12,18 +12,21 @@ on:
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Build dist
     runs-on: ubuntu-latest
-    if: gitea.repository == 'MultiMote/niimblue'
+    if: github.repository == 'MultiMote/niimblue'
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "25"
           cache: npm
@@ -38,8 +41,8 @@ jobs:
       - name: Build
         run: npx vite build --base="/"
         env:
-          COMMIT_HASH: ${{ gitea.sha }}
-          COMMIT_TAG: ${{ gitea.ref_type == 'tag' && gitea.ref_name || '' }}
+          COMMIT_HASH: ${{ github.sha }}
+          COMMIT_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
 
       - name: Generate Sitemap
         run: |
@@ -52,10 +55,10 @@ jobs:
           </urlset>" > ./dist/sitemap.xml
         env:
           DEPLOY_URL: ${{ secrets.DEPLOY_URL }}
-          LAST_MODIFIED: ${{ gitea.event.repository.updated_at }}
+          LAST_MODIFIED: ${{ github.event.repository.updated_at }}
 
       - name: Upload Artifact
-        uses: https://github.com/christopherHX/gitea-upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: niimblue-dist
           path: dist/
@@ -64,16 +67,13 @@ jobs:
     name: Deploy to Main Server
     needs: build
     runs-on: ubuntu-latest
-    if: gitea.ref_name == 'dev' || startsWith(gitea.ref, 'refs/tags/')
+    if: github.ref_name == 'dev' || startsWith(github.ref, 'refs/tags/')
     steps:
       - name: Download Build
-        uses: https://github.com/christopherHX/gitea-download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: niimblue-dist
           path: dist/
-
-      - name: Setup rsync
-        run: sudo apt-get update && sudo apt-get install -y rsync
 
       - name: Setup SSH
         run: |
@@ -83,51 +83,21 @@ jobs:
           ssh-keyscan -H -p ${{ secrets.SSH_PORT || 22 }} ${{ secrets.SSH_HOST }} >> ~/.ssh/known_hosts
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          
+
       - name: Deploy with Rsync
         run: |
           rsync -avz --delete \
                 -e "ssh -p ${{ secrets.SSH_PORT || 22 }}" \
-                ./dist/ ${{ secrets.SSH_USERNAME }}@${{ secrets.SSH_HOST }}:${{ secrets.DEPLOY_PATH }}/${{ gitea.ref_name == 'dev' && 'dev' || 'main' }}/
-
-  deploy-server-2:
-    name: Deploy to Second Server
-    needs: build
-    runs-on: ubuntu-latest
-    if: startsWith(gitea.ref, 'refs/tags/')
-    steps:
-      - name: Download Build
-        uses: https://github.com/christopherHX/gitea-download-artifact@v4
-        with:
-          name: niimblue-dist
-          path: dist/
-
-      - name: Setup rsync
-        run: sudo apt-get update && sudo apt-get install -y rsync
-
-      - name: Setup SSH
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -H -p ${{ secrets.SSH_PORT_2 || 22 }} ${{ secrets.SSH_HOST_2 }} >> ~/.ssh/known_hosts
-        env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-
-      - name: Deploy with Rsync
-        run: |
-          rsync -avz --delete \
-                -e "ssh -p ${{ secrets.SSH_PORT_2 || 22 }}" \
-                ./dist/ ${{ secrets.SSH_USERNAME }}@${{ secrets.SSH_HOST_2 }}:${{ secrets.DEPLOY_PATH_2 }}/${{ gitea.ref_name == 'dev' && 'dev' || 'main' }}/
+                ./dist/ ${{ secrets.SSH_USERNAME }}@${{ secrets.SSH_HOST }}:${{ secrets.DEPLOY_PATH }}/${{ github.ref_name == 'dev' && 'dev' || 'main' }}/
 
   upload-dist-to-github:
     name: Update GitHub Release
     needs: build
     runs-on: ubuntu-latest
-    if: gitea.ref_name == 'main' || gitea.ref_type == 'tag'
+    if: github.ref_name == 'main' || github.ref_type == 'tag'
     steps:
       - name: Download Build
-        uses: https://github.com/christopherHX/gitea-download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: niimblue-dist
           path: niimblue-dist/
@@ -136,27 +106,22 @@ jobs:
         working-directory: niimblue-dist
         run: zip -r ../niimblue-dist.zip *
 
-      - name: Setup GitHub CLI
-        uses: dev-hanz-ops/install-gh-cli-action@v0.2.1
-        with:
-          gh-cli-version: 2.72.0
-
       - name: Create draft release if it does not exist
         run: |
           if ! gh release view "${GH_RELEASE}" -R MultiMote/niimblue >/dev/null 2>&1; then
             gh release create "${GH_RELEASE}" \
               -R MultiMote/niimblue \
-              --target "${{ gitea.sha }}" \
+              --target "${{ github.sha }}" \
               --draft \
               --title "${GH_RELEASE}" \
               --notes ""
           fi
         env:
-          GH_TOKEN: ${{ secrets.GH_UPLOAD_TOKEN }}
-          GH_RELEASE: ${{ gitea.ref_type == 'tag' && gitea.ref_name || 'snapshot' }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_RELEASE: ${{ github.ref_type == 'tag' && github.ref_name || 'snapshot' }}
 
       - name: Update GitHub release
         run: gh release upload "${GH_RELEASE}" niimblue-dist.zip -R MultiMote/niimblue --clobber
         env:
-          GH_TOKEN: ${{ secrets.GH_UPLOAD_TOKEN }}
-          GH_RELEASE: ${{ gitea.ref_type == 'tag' && gitea.ref_name || 'snapshot' }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_RELEASE: ${{ github.ref_type == 'tag' && github.ref_name || 'snapshot' }}

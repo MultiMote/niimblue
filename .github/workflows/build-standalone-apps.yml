@@ -4,18 +4,23 @@ on:
   push:
     tags:
       - '*'
-
+    branches:
+      - dev
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 env:
   TAURI_PROJECT_DIR: ./standalone-apps/tauri
+  VERSION_OFFSET: 700
   # Tags publish to their own release, branch runs to "snapshot".
-  RELEASE_TAG: ${{ gitea.ref_type == 'tag' && gitea.ref_name || 'snapshot' }}
-  APP_VERSION: ${{ gitea.ref_type == 'tag' && gitea.ref_name || format('0.0.{0}', gitea.run_number) }}
-  BINARY_BASENAME: ${{ gitea.ref_type == 'tag' && format('niimblues-{0}', gitea.ref_name) || 'niimblues' }}
+  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'snapshot' }}
+  APP_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('0.0.{0}', github.run_number) }}
+  BINARY_BASENAME: ${{ github.ref_type == 'tag' && format('niimblues-{0}', github.ref_name) || 'niimblues' }}
   # Snapshot builds get their own package id and name so they install alongside the release app.
-  ANDROID_APPLICATION_ID: ${{ gitea.ref_type == 'tag' && 'ru.mmote.niimblues' || 'ru.mmote.niimblues.snapshot' }}
-  ANDROID_APP_LABEL: ${{ gitea.ref_type == 'tag' && 'NiimBlues' || 'NiimBlues Snapshot' }}
+  ANDROID_APPLICATION_ID: ${{ github.ref_type == 'tag' && 'ru.mmote.niimblues' || 'ru.mmote.niimblues.snapshot' }}
+  ANDROID_APP_LABEL: ${{ github.ref_type == 'tag' && 'NiimBlues' || 'NiimBlues Snapshot' }}
 
 jobs:
   create-release:
@@ -23,14 +28,8 @@ jobs:
     if: github.repository == 'MultiMote/niimblue'
 
     steps:
-      - name: Setup GitHub CLI
-        if: gitea.ref_type == 'tag'
-        uses: dev-hanz-ops/install-gh-cli-action@v0.2.1
-        with:
-          gh-cli-version: 2.72.0
-
       - name: Create draft release if it does not exist
-        if: gitea.ref_type == 'tag'
+        if: github.ref_type == 'tag'
         run: |
           if ! gh release view "$RELEASE_TAG" -R "$REPO" >/dev/null 2>&1; then
             gh release create "$RELEASE_TAG" \
@@ -41,9 +40,9 @@ jobs:
               --notes ""
           fi
         env:
-          GH_TOKEN: ${{ secrets.GH_UPLOAD_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: MultiMote/niimblue
-          SHA: ${{ gitea.sha }}
+          SHA: ${{ github.sha }}
 
   build-android-app:
     runs-on: ubuntu-latest
@@ -52,22 +51,17 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup GitHub CLI
-        uses: dev-hanz-ops/install-gh-cli-action@v0.2.1
-        with:
-          gh-cli-version: 2.72.0
+        uses: actions/checkout@v7
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "25"
           cache: npm
           cache-dependency-path: ./package-lock.json
 
       - name: Setup JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           java-version: '21'
           distribution: 'temurin'
@@ -104,11 +98,15 @@ jobs:
           if ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
             export APP_VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
           fi
-          export APP_VERSION_CODE=$(( 50 + APP_VERSION_CODE ))
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+            export APP_VERSION="0.0.$(( VERSION_OFFSET + GITHUB_RUN_NUMBER ))"
+          fi
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+          export APP_VERSION_CODE=$(( VERSION_OFFSET + APP_VERSION_CODE ))
           printf '{"version": "%s", "bundle": {"android": {"versionCode": %s}}}\n' \
             "$APP_VERSION" "$APP_VERSION_CODE" > ./version.json
         env:
-          APP_VERSION_CODE: ${{ gitea.run_number }}
+          APP_VERSION_CODE: ${{ github.run_number }}
 
       - name: Build tauri android app
         working-directory: ${{ env.TAURI_PROJECT_DIR }}
@@ -117,7 +115,7 @@ jobs:
           NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
           ORG_GRADLE_PROJECT_niimbluesApplicationId: ${{ env.ANDROID_APPLICATION_ID }}
           ORG_GRADLE_PROJECT_niimbluesAppLabel: ${{ env.ANDROID_APP_LABEL }}
-          COMMIT_HASH: ${{ gitea.sha }}
+          COMMIT_HASH: ${{ github.sha }}
           COMMIT_TAG: ${{ env.APP_VERSION }}
           COMMIT_RELEASE_TAG: ${{ env.RELEASE_TAG }}
 
@@ -151,7 +149,7 @@ jobs:
       - name: Update GitHub release
         run: gh release upload "$RELEASE_TAG" ${BINARY_BASENAME}*.apk -R MultiMote/niimblue --clobber
         env:
-          GH_TOKEN: ${{ secrets.GH_UPLOAD_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   build-windows-app:
     runs-on: ubuntu-latest
@@ -160,19 +158,14 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "25"
           cache: npm
           cache-dependency-path: ./package-lock.json
-
-      - name: Setup GitHub CLI
-        uses: dev-hanz-ops/install-gh-cli-action@v0.2.1
-        with:
-          gh-cli-version: 2.72.0
 
       - name: Install build dependencies
         run: sudo apt update && sudo apt install -y lld llvm clang
@@ -186,7 +179,7 @@ jobs:
         run: cargo install --locked cargo-xwin
 
       - name: Restore xwin windows-msvc-sysroot cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/cargo-xwin/windows-msvc-sysroot/
           key: ${{ runner.os }}-cargo-xwin-windows-msvc-sysroot
@@ -209,13 +202,17 @@ jobs:
           if ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
             export APP_VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
           fi
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+            export APP_VERSION="0.0.$(( VERSION_OFFSET + GITHUB_RUN_NUMBER ))"
+          fi
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
           echo "{\"version\": \"$APP_VERSION\"}" > ./version.json
 
       - name: Build app
         working-directory: ${{ env.TAURI_PROJECT_DIR }}
         run: npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc --config ./version.json
         env:
-          COMMIT_HASH: ${{ gitea.sha }}
+          COMMIT_HASH: ${{ github.sha }}
           COMMIT_TAG: ${{ env.APP_VERSION }}
           COMMIT_RELEASE_TAG: ${{ env.RELEASE_TAG }}
           XWIN_CROSS_COMPILER: clang
@@ -229,7 +226,7 @@ jobs:
       - name: Update GitHub release
         run: gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/$BINARY_BASENAME.zip" -R MultiMote/niimblue --clobber
         env:
-          GH_TOKEN: ${{ secrets.GH_UPLOAD_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   build-linux-app:
     runs-on: ubuntu-latest
@@ -238,19 +235,14 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "25"
           cache: npm
           cache-dependency-path: ./package-lock.json
-
-      - name: Setup GitHub CLI
-        uses: dev-hanz-ops/install-gh-cli-action@v0.2.1
-        with:
-          gh-cli-version: 2.72.0
 
       - name: Install build dependencies
         run: |
@@ -267,7 +259,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache cargo
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -295,13 +287,17 @@ jobs:
           if ! [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
             export APP_VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
           fi
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+            export APP_VERSION="0.0.$(( VERSION_OFFSET + GITHUB_RUN_NUMBER ))"
+          fi
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
           echo "{\"version\": \"$APP_VERSION\"}" > ./version.json
 
       - name: Build app
         working-directory: ${{ env.TAURI_PROJECT_DIR }}
         run: npm run tauri build -- --config ./version.json
         env:
-          COMMIT_HASH: ${{ gitea.sha }}
+          COMMIT_HASH: ${{ github.sha }}
           COMMIT_TAG: ${{ env.APP_VERSION }}
           COMMIT_RELEASE_TAG: ${{ env.RELEASE_TAG }}
 
@@ -314,5 +310,5 @@ jobs:
       - name: Update GitHub release
         run: gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/$BINARY_BASENAME.tar.gz" -R MultiMote/niimblue --clobber
         env:
-          GH_TOKEN: ${{ secrets.GH_UPLOAD_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
