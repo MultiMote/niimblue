@@ -1,6 +1,7 @@
 import * as fabric from "fabric";
 import dayjs, { ManipulateType } from "dayjs";
 import Barcode from "$/fabric-object/barcode";
+import DataMatrix from "$/fabric-object/datamatrix";
 import QRCode from "$/fabric-object/qrcode";
 import { TextboxExt } from "$/fabric-object/textbox-ext";
 
@@ -88,7 +89,7 @@ export const canvasPreprocess = (canvas: fabric.Canvas, variables?: Variables): 
       return;
     }
 
-    if (obj instanceof QRCode || obj instanceof Barcode) {
+    if (obj instanceof QRCode || obj instanceof DataMatrix || obj instanceof Barcode) {
       obj.set({
         text: preprocessString(obj.text ?? "", processedVars),
       });

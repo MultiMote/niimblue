@@ -1,6 +1,7 @@
 import * as fabric from "fabric";
 import ArUcoMarker from "$/fabric-object/aruco";
 import Barcode from "$/fabric-object/barcode";
+import DataMatrix from "$/fabric-object/datamatrix";
 import QRCode from "$/fabric-object/qrcode";
 import { OBJECT_DEFAULTS_TEXT } from "$/defaults";
 
@@ -26,7 +27,12 @@ export class CanvasUtils {
   }
 
   static fixFabricObjectScale(obj: fabric.FabricObject) {
-    const isNotScalable = obj instanceof Barcode || obj instanceof fabric.Rect || obj instanceof QRCode || obj instanceof ArUcoMarker;
+    const isNotScalable =
+      obj instanceof Barcode ||
+      obj instanceof fabric.Rect ||
+      obj instanceof QRCode ||
+      obj instanceof DataMatrix ||
+      obj instanceof ArUcoMarker;
 
     if (isNotScalable) {
       obj.set({

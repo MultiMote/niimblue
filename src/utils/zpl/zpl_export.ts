@@ -2,6 +2,7 @@ import * as fabric from "fabric";
 import { OBJECT_DEFAULTS_VECTOR } from "$/defaults";
 import { ArUcoMarker } from "$/fabric-object/aruco";
 import { Barcode, BARCODE_TEXT_MARGIN } from "$/fabric-object/barcode";
+import { DataMatrix } from "$/fabric-object/datamatrix";
 import { QRCode } from "$/fabric-object/qrcode";
 import { packImageToGfa, rxToGbRounding } from "zpl-parser";
 
@@ -325,6 +326,9 @@ const rasterWarning = (obj: fabric.FabricObject): string => {
   }
   if (obj instanceof ArUcoMarker) {
     return "ArUco markers are exported as graphics.";
+  }
+  if (obj instanceof DataMatrix) {
+    return "DataMatrix symbols are exported as graphics.";
   }
   if (obj instanceof fabric.IText) {
     return "Icon text is exported as a graphic.";

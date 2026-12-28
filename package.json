@@ -24,6 +24,7 @@
 		"@popperjs/core": "^2.11.8",
 		"bootstrap": "5.3.8",
 		"d3-dsv": "^3.0.1",
+		"datamatrix-svg-ts": "^1.1.0",
 		"dayjs": "^1.11.21",
 		"fabric": "^7.4.0",
 		"jsbarcode": "^3.12.3",

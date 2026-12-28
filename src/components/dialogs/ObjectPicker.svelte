@@ -58,6 +58,10 @@
     <MdIcon icon="qr_code_2" />
     {$tr("editor.objectpicker.qrcode")}
   </button>
+  <button class="btn me-1" onclick={() => onClick("datamatrix")}>
+    <MdIcon icon="qr_code" />
+    {$tr("editor.objectpicker.datamatrix")}
+  </button>
   <button class="btn me-1" onclick={() => onClick("aruco")}>
     <MdIcon icon="grid_on" />
     {$tr("editor.objectpicker.aruco")}

@@ -2,6 +2,7 @@ import * as fabric from "fabric";
 import { OBJECT_DEFAULTS, OBJECT_DEFAULTS_TEXT, OBJECT_DEFAULTS_VECTOR, OBJECT_SIZE_DEFAULTS } from "$/defaults";
 import { ArUcoMarker } from "$/fabric-object/aruco";
 import Barcode from "$/fabric-object/barcode";
+import DataMatrix from "$/fabric-object/datamatrix";
 import { QRCode } from "$/fabric-object/qrcode";
 import type { OjectType } from "$/types";
 import { Toasts } from "$/utils/toasts";
@@ -145,6 +146,14 @@ export class LabelDesignerObjectHelper {
     return qr;
   }
 
+  static addDataMatrix(canvas: fabric.Canvas): DataMatrix {
+    const dataMatrix = new DataMatrix({
+      ...OBJECT_DEFAULTS,
+    });
+    canvas.add(dataMatrix);
+    return dataMatrix;
+  }
+
   static addArUco(canvas: fabric.Canvas): ArUcoMarker {
     const aruco = new ArUcoMarker({
       ...OBJECT_SIZE_DEFAULTS,
@@ -177,6 +186,8 @@ export class LabelDesignerObjectHelper {
         return;
       case "qrcode":
         return this.addQrCode(canvas);
+      case "datamatrix":
+        return this.addDataMatrix(canvas);
       case "aruco":
         return this.addArUco(canvas);
       case "barcode":

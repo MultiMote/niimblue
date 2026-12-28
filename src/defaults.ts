@@ -2,6 +2,7 @@ import * as fabric from "fabric";
 import type { AppConfig, LabelProps, StandardDpi } from "$/types";
 import { TextboxExt } from "$/fabric-object/textbox-ext";
 import Barcode from "$/fabric-object/barcode";
+import DataMatrix from "$/fabric-object/datamatrix";
 import QRCode from "$/fabric-object/qrcode";
 
 export const configureFabric = () => {
@@ -10,7 +11,7 @@ export const configureFabric = () => {
   fabric.classRegistry.setClass(TextboxExt, "Textbox");
 
   // Redraw objects on every step of a resize drag. By default Fabric keeps the old cached picture until
-  // the mouse is released: scaled vector shapes (circle, SVG) look pixelated, and rect/QR/ArUco lose
+  // the mouse is released: scaled vector shapes (circle, SVG) look pixelated, and rect/QR/DataMatrix/ArUco lose
   // the newly added part when enlarged.
   fabric.FabricObject.ownDefaults.noScaleCache = false;
 
@@ -134,6 +135,16 @@ export const OBJECT_DEFAULTS_QRCODE: Partial<fabric.TClassProperties<QRCode>> = 
   fill: "#ffffff",
   mode: "Byte",
   qrVersion: 0,
+  ...OBJECT_SIZE_DEFAULTS,
+};
+
+export const OBJECT_DEFAULTS_DATAMATRIX: Partial<fabric.TClassProperties<DataMatrix>> = {
+  text: "NiimBlue",
+  rectangular: false,
+  encoding: "utf-8",
+  eci: false,
+  stroke: "#000000",
+  fill: "#ffffff",
   ...OBJECT_SIZE_DEFAULTS,
 };
 

@@ -15,6 +15,7 @@ import { LocalStoragePersistence } from "./persistence";
 import { csvData, loadedFonts } from "$/stores/app";
 import { get } from "svelte/store";
 import Barcode from "$/fabric-object/barcode";
+import DataMatrix from "$/fabric-object/datamatrix";
 import QRCode from "$/fabric-object/qrcode";
 import { isStandaloneApp } from "$/utils/browser.svelte";
 
@@ -307,7 +308,7 @@ export class FileUtils {
 
     await canvas.loadFromJSON(state, (_, obj) => {
       if (obj instanceof fabric.FabricObject) {
-        if(!(obj instanceof Barcode || obj instanceof QRCode)) {
+        if(!(obj instanceof Barcode || obj instanceof QRCode || obj instanceof DataMatrix)) {
           obj.set({ snapAngle: OBJECT_DEFAULTS.snapAngle });
         }
 
