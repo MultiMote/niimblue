@@ -98,7 +98,7 @@ export type MessageEncoding = "utf-8" | "iso-8859-1";
 export interface EncodeOptions {
   /**
    * Prefer a rectangular symbol (8x18 ... 16x48). If the data does not fit in
-   * the largest rectangle (49 data codewords), a square symbol is used instead.
+   * the largest rectangle (49 data codewords), an error is thrown.
    * Default: false
    */
   rectangular?: boolean;
@@ -622,7 +622,11 @@ function calculateSymbolSize(encodedLength: number, useRectangular?: boolean): S
   let numBlocks = 1;
   let totalCodewords: number;
 
-  if (useRectangular && encodedLength < 50) {
+  if (useRectangular) {
+    if (encodedLength >= 50) {
+      return null;
+    }
+
     // Find smallest rectangle that fits the data
     // RECTANGULAR_SIZES is a compile-time constant
     do {
