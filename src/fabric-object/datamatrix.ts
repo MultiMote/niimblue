@@ -1,4 +1,9 @@
-import { encodeToMatrix, type DataMatrixResult, type MessageEncoding } from "datamatrix-svg-ts";
+import {
+  encodeGs1ToMatrix,
+  encodeMessage,
+  type DataMatrixResult,
+  type MessageEncoding,
+} from "$/utils/datamatrix_encoder";
 import * as fabric from "fabric";
 import { OBJECT_DEFAULTS_DATAMATRIX } from "$/defaults";
 import { CanvasUtils } from "$/utils/canvas_utils";
@@ -10,10 +15,11 @@ interface UniqueDataMatrixProps {
   rectangular: boolean;
   encoding: DataMatrixEncoding;
   eci: boolean;
+  gs1: boolean;
 }
 export interface DataMatrixProps extends fabric.FabricObjectProps, UniqueDataMatrixProps {}
 export interface SerializedDataMatrixProps extends fabric.SerializedObjectProps, UniqueDataMatrixProps {}
-const DATAMATRIX_PROPS = ["text", "rectangular", "encoding", "eci"] as const;
+const DATAMATRIX_PROPS = ["text", "rectangular", "encoding", "eci", "gs1"] as const;
 
 export class DataMatrix<
   Props extends fabric.TOptions<DataMatrixProps> = Partial<DataMatrixProps>,
@@ -45,6 +51,11 @@ export class DataMatrix<
    */
   declare eci: boolean;
 
+  /**
+   * Encode as GS1 DataMatrix (leading FNC1 + GS separators)
+   */
+  declare gs1: boolean;
+
   private moduleWidth: number = 0;
   private moduleHeight: number = 0;
 
@@ -67,7 +78,7 @@ export class DataMatrix<
 
   override _set(key: string, value: any): this {
     super._set(key, value);
-    if (key === "text" || key === "rectangular" || key === "encoding" || key === "eci") {
+    if (key === "text" || key === "rectangular" || key === "encoding" || key === "eci" || key === "gs1") {
       this.dirty = true;
     }
 
@@ -83,11 +94,13 @@ export class DataMatrix<
 
     let result: DataMatrixResult;
     try {
-      result = encodeToMatrix(this.text, {
-        rectangular: this.rectangular,
-        encoding: this.encoding,
-        eci: this.eci,
-      });
+      result = this.gs1
+        ? encodeGs1ToMatrix(this.text, { rectangular: this.rectangular })
+        : encodeMessage(this.text, {
+            rectangular: this.rectangular,
+            encoding: this.encoding,
+            eci: this.eci,
+          });
     } catch (e) {
       console.error(e);
       CanvasUtils.renderError(ctx, this.width, this.height);

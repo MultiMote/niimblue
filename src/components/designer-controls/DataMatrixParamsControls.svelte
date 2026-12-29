@@ -21,6 +21,7 @@
   <select
     class="form-select"
     value={selectedDataMatrix.encoding}
+    disabled={selectedDataMatrix.gs1}
     onchange={(e) => {
       selectedDataMatrix?.set("encoding", (e.currentTarget.value as DataMatrixEncoding) ?? "utf-8");
       valueUpdated();
@@ -44,11 +45,22 @@
 <button
   class="btn btn-sm {selectedDataMatrix.eci ? 'btn-secondary' : ''}"
   title={$tr("params.datamatrix.eci")}
+  disabled={selectedDataMatrix.gs1}
   onclick={() => {
     selectedDataMatrix?.set("eci", !selectedDataMatrix.eci);
     valueUpdated();
   }}>
   ECI
+</button>
+
+<button
+  class="btn btn-sm {selectedDataMatrix.gs1 ? 'btn-secondary' : ''}"
+  title={$tr("params.datamatrix.gs1")}
+  onclick={() => {
+    selectedDataMatrix?.set("gs1", !selectedDataMatrix.gs1);
+    valueUpdated();
+  }}>
+  GS1
 </button>
 
 <textarea

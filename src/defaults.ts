@@ -143,6 +143,7 @@ export const OBJECT_DEFAULTS_DATAMATRIX: Partial<fabric.TClassProperties<DataMat
   rectangular: false,
   encoding: "utf-8",
   eci: false,
+  gs1: false,
   stroke: "#000000",
   fill: "#ffffff",
   ...OBJECT_SIZE_DEFAULTS,

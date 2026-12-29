@@ -111,6 +111,7 @@
     "params.barcode.scale": "Scale factor",
     "params.datamatrix.eci": "Add ECI designator",
     "params.datamatrix.encoding": "Character encoding",
+    "params.datamatrix.gs1": "GS1 (FNC1 and GS separators)",
     "params.datamatrix.rectangular": "Rectangular",
     "params.csv.enabled": "Enabled",
     "params.csv.placeholders": "Variables:",
