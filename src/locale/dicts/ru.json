@@ -268,5 +268,8 @@
     "main.changelog.loading": "Загрузка...",
     "main.changelog.new_version": "Доступна новая версия",
     "main.changelog.title": "Чего нового",
-    "main.changelog.update": "Обновить"
+    "main.changelog.update": "Обновить",
+    "preview.page_range": "Страницы",
+    "preview.page_range.from": "Первая страница",
+    "preview.page_range.to": "Последняя страница"
 }

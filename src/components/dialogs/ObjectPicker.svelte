@@ -6,12 +6,13 @@
   import PdfImportButton from "$/components/designer-controls/PdfImportButton.svelte";
   import AppModal from "$/components/basic/AppModal.svelte";
   import type { CustomCanvas } from "$/fabric-object/custom_canvas";
+  import type { PdfImage } from "$/fabric-object/pdf";
 
   interface Props {
     canvas: CustomCanvas;
     labelProps: LabelProps;
     onSubmit: (i: OjectType) => void;
-    pdfImageReady: (img: HTMLCanvasElement) => void;
+    pdfImageReady: (img: PdfImage) => void;
     onZplObjectsImported?: () => void;
     onZplLabelSize?: (size: { width: number; height: number, unit: LabelUnit }) => void;
     onClose?: () => void;
@@ -26,7 +27,7 @@
     onSubmit(i);
   };
 
-  const pdfReady = (img: HTMLCanvasElement) => {
+  const pdfReady = (img: PdfImage) => {
     modalRef.hide();
     pdfImageReady(img);
   };

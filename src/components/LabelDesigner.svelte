@@ -43,7 +43,7 @@
   import QrCodeParamsPanel from "$/components/designer-controls/QRCodeParamsControls.svelte";
   import TextParamsControls from "$/components/designer-controls/TextParamsControls.svelte";
   import VariableInsertControl from "$/components/designer-controls/VariableInsertControl.svelte";
-  import { DEFAULT_LABEL_PROPS, GRID_SIZE, OBJECT_DEFAULTS } from "$/defaults";
+  import { DEFAULT_LABEL_PROPS, GRID_SIZE } from "$/defaults";
   import { LabelDesignerUtils } from "$/utils/label_designer_utils";
   import { LabelPropsUtils } from "$/utils/label_props_utils";
   import SavedLabelsMenu from "$/components/dialogs/SavedLabelsMenu.svelte";
@@ -51,6 +51,8 @@
   import VectorParamsControls from "$/components/designer-controls/VectorParamsControls.svelte";
   import { CanvasUtils } from "$/utils/canvas_utils";
   import { appConfirm } from "$/stores/confirm";
+  import { PdfImage, type PdfPreviewSource } from "$/fabric-object/pdf";
+  import PdfControls from "$/components/designer-controls/PdfControls.svelte";
 
   type DialogName = "none" | "preview" | "label_props" | "saved_labels" | "csv_props" | "icon_picker" | "object_picker";
 
@@ -208,16 +210,28 @@
     hasUnsavedChanges = false;
   };
 
-  const pdfImageReady = async (el: HTMLCanvasElement) => {
-    const img = new fabric.FabricImage(el, {
-      ...OBJECT_DEFAULTS,
-      left: 0,
-      top: 0,
-    });
-
+  const pdfImageReady = async (img: PdfImage) => {
     fabricCanvas!.add(img);
     fabricCanvas!.setActiveObject(img);
     undo.push(fabricCanvas!, labelProps);
+    editRevision++;
+  };
+
+  const onPdfPageChanged = () => {
+    fabricCanvas?.requestRenderAll();
+    hasUnsavedChanges = true;
+    editRevision++;
+  };
+
+  const getPdfSourcesForPreview = (): PdfPreviewSource[] => {
+    const canvas = fabricCanvas;
+    if (!canvas) {
+      return [];
+    }
+
+    return canvas.getObjects().flatMap((obj, objectIndex) =>
+      obj instanceof PdfImage && obj.hasPdfDocument() ? [{ objectIndex, pdf: obj }] : [],
+    );
   };
 
   const onObjectPicked = (objectType: OjectType) => {
@@ -637,6 +651,13 @@
   <div class="row mb-1">
     <div class="col d-flex justify-content-center">
       <div class="toolbar d-flex flex-wrap gap-1 justify-content-center align-items-center">
+        <PdfControls
+          canvas={fabricCanvas}
+          {selectedObject}
+          {selectedCount}
+          {editRevision}
+          valueUpdated={onPdfPageChanged} />
+
         {#if selectedCount > 0}
           <button class="btn btn-sm btn-danger me-1" onclick={deleteSelected} title={$tr("editor.delete")}>
             <MdIcon icon="delete" />
@@ -691,7 +712,8 @@
       {labelProps}
       {printNow}
       {csvEnabled}
-      csvData={$csvData.data} />
+      csvData={$csvData.data}
+      getPdfSources={getPdfSourcesForPreview} />
   {:else if currentDialog === "label_props"}
     <LabelPropsEditor onClose={() => (currentDialog = "none")} onChange={onUpdateLabelProps} {labelProps} />
   {:else if currentDialog === "saved_labels"}

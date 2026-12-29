@@ -29,6 +29,8 @@
   import { CustomCanvas } from "$/fabric-object/custom_canvas";
   import { FileUtils } from "$/utils/file_utils";
   import AppModal from "$/components/basic/AppModal.svelte";
+  import * as fabric from "fabric";
+  import type { PdfPreviewSource } from "$/fabric-object/pdf";
 
   interface Props {
     labelProps: LabelProps;
@@ -37,9 +39,18 @@
     printNow?: boolean;
     csvData: string;
     csvEnabled: boolean;
+    getPdfSources?: () => PdfPreviewSource[];
   }
 
-  let { labelProps, canvasCallback, printNow = false, csvData, csvEnabled, onClose }: Props = $props();
+  let {
+    labelProps,
+    canvasCallback,
+    printNow = false,
+    csvData,
+    csvEnabled,
+    getPdfSources,
+    onClose,
+  }: Props = $props();
 
   let previewCanvas: HTMLCanvasElement;
   let printState = $state<"idle" | "printing">("idle");
@@ -54,8 +65,11 @@
   let error = $state<string>("");
   let detectedPrintTaskName: PrintTaskName | undefined = $printerClient?.getPrintTaskType();
   let csvParsed: DSVRowArray<string>;
+  let pdfSources: PdfPreviewSource[] = [];
   let currentPage = $state<number>(0);
   let pagesTotal = $state<number>(1);
+  let rangeFrom = $state<number>(1);
+  let rangeTo = $state<number>(1);
   let trimmed = $state<boolean>(false);
   let currentPrintTask: AbstractPrintTask | undefined;
   let savedProps = $state<PreviewProps>({});
@@ -105,10 +119,45 @@
     printProgress = { progressType: "send", percents: 0 };
   };
 
+  const normalizePageRange = () => {
+    const max = Math.max(1, pagesTotal);
+    let from = Math.round(Number(rangeFrom));
+    let to = Math.round(Number(rangeTo));
+
+    if (!Number.isFinite(from)) {
+      from = 1;
+    }
+    if (!Number.isFinite(to)) {
+      to = max;
+    }
+
+    from = Math.min(max, Math.max(1, from));
+    to = Math.min(max, Math.max(1, to));
+
+    if (from > to) {
+      to = from;
+    }
+
+    rangeFrom = from;
+    rangeTo = to;
+  };
+
+  const getPrintPageIndexes = (): number[] => {
+    normalizePageRange();
+    const indexes: number[] = [];
+
+    for (let page = rangeFrom - 1; page <= rangeTo - 1; page++) {
+      indexes.push(page);
+    }
+
+    return indexes;
+  };
+
   const onPrintOnSystemPrinter = async () => {
     const sources: string[] = [];
+    const printPages = getPrintPageIndexes();
 
-    for (let curPage = 0; curPage < pagesTotal; curPage++) {
+    for (const curPage of printPages) {
       currentPage = curPage;
       await generatePreviewData(currentPage);
       sources.push(previewCanvas.toDataURL("image/png"));
@@ -123,8 +172,9 @@
 
     $printerClient.stopHeartbeat();
 
+    const printPages = getPrintPageIndexes();
     const opts: Partial<PrintOptions> = {
-      totalPages: pagesTotal * params.quantity,
+      totalPages: printPages.length * params.quantity,
       density: params.density,
       speed: params.speed,
       labelType: params.labelType,
@@ -157,7 +207,7 @@
     try {
       await currentPrintTask.printInit();
 
-      for (let pageIdx = 0; pageIdx < pagesTotal; pageIdx++) {
+      for (const pageIdx of printPages) {
         currentPage = pageIdx;
         console.log("Printing page", currentPage);
         await generatePreviewData(currentPage);
@@ -341,20 +391,18 @@
   };
 
   const pageDown = () => {
-    if (!csvEnabled) {
-      currentPage = 0;
+    if (pagesTotal <= 1) {
       return;
     }
-    currentPage = Math.max(0, Math.min(csvParsed.length - 1, currentPage - 1));
+    currentPage = Math.max(0, Math.min(pagesTotal - 1, currentPage - 1));
     generatePreviewData(currentPage);
   };
 
   const pageUp = () => {
-    if (!csvEnabled) {
-      currentPage = 0;
+    if (pagesTotal <= 1) {
       return;
     }
-    currentPage = Math.min(csvParsed.length - 1, currentPage + 1);
+    currentPage = Math.min(pagesTotal - 1, currentPage + 1);
     generatePreviewData(currentPage);
   };
 
@@ -372,6 +420,25 @@
 
     await fabricTempCanvas.loadFromJSON(canvasCallback());
 
+    // Replace in-memory PDF images with the requested page. Pages beyond the PDF
+    // are hidden so combined CSV/PDF printing shows empty background data.
+    for (const source of pdfSources) {
+      const obj = fabricTempCanvas.getObjects()[source.objectIndex];
+
+      if (!(obj instanceof fabric.FabricImage)) {
+        continue;
+      }
+
+      const pageCanvas = await source.pdf.renderPage(page);
+
+      if (pageCanvas !== null) {
+        obj.setElement(pageCanvas);
+        obj.setCoords();
+      } else {
+        obj.visible = false;
+      }
+    }
+
     let variables = {};
 
     if (csvEnabled) {
@@ -379,6 +446,11 @@
         variables = csvParsed[page];
       } else {
         console.warn(`Page ${page} is out of csv bounds (csv length is ${csvParsed.length})`);
+        const emptyRow: Record<string, string> = {};
+        for (const column of csvParsed.columns ?? []) {
+          emptyRow[column] = "";
+        }
+        variables = emptyRow;
       }
     }
 
@@ -415,6 +487,8 @@
   };
 
   onMount(async () => {
+    let csvPagesTotal = 0;
+
     if (csvEnabled) {
       const parseResult = csvParse(csvData);
       const spread: DSVRowArray<string> = Object.assign([], { columns: parseResult.columns });
@@ -444,8 +518,18 @@
       }
 
       csvParsed = spread;
-      pagesTotal = csvParsed.length;
+      csvPagesTotal = csvParsed.length;
     }
+
+    pdfSources = getPdfSources?.() ?? [];
+    let pdfPagesTotal = 0;
+    for (const source of pdfSources) {
+      pdfPagesTotal = Math.max(pdfPagesTotal, source.pdf.getPdfPageCount());
+    }
+
+    pagesTotal = Math.max(1, csvPagesTotal, pdfPagesTotal);
+    rangeFrom = 1;
+    rangeTo = pagesTotal;
 
     if (detectedPrintTaskName !== undefined) {
       console.log(`Detected print task version: ${detectedPrintTaskName}`);
@@ -481,14 +565,39 @@
 
   <div class="text-center">
     {#if pagesTotal > 1}
-      <div class="d-inline-flex align-items-center">
-        <button disabled={printState !== "idle"} class="btn" onclick={pageDown}>
-          <MdIcon icon="chevron_left" />
-        </button>
-        <span>{$tr("preview.page")} {currentPage + 1} / {pagesTotal}</span>
-        <button disabled={printState !== "idle"} class="btn" onclick={pageUp}>
-          <MdIcon icon="chevron_right" />
-        </button>
+      <div class="d-flex flex-wrap justify-content-center align-items-center gap-2">
+        <div class="d-inline-flex align-items-center">
+          <button disabled={printState !== "idle"} class="btn" onclick={pageDown}>
+            <MdIcon icon="chevron_left" />
+          </button>
+          <span>{$tr("preview.page")} {currentPage + 1} / {pagesTotal}</span>
+          <button disabled={printState !== "idle"} class="btn" onclick={pageUp}>
+            <MdIcon icon="chevron_right" />
+          </button>
+        </div>
+
+        <div class="d-inline-flex align-items-center gap-1">
+          <span class="small">{$tr("preview.page_range")}</span>
+          <input
+            class="form-control form-control-sm page-range-input"
+            type="number"
+            min="1"
+            max={pagesTotal}
+            bind:value={rangeFrom}
+            onchange={normalizePageRange}
+            disabled={printState !== "idle"}
+            title={$tr("preview.page_range.from")} />
+          <span>–</span>
+          <input
+            class="form-control form-control-sm page-range-input"
+            type="number"
+            min="1"
+            max={pagesTotal}
+            bind:value={rangeTo}
+            onchange={normalizePageRange}
+            disabled={printState !== "idle"}
+            title={$tr("preview.page_range.to")} />
+        </div>
       </div>
     {/if}
 
@@ -960,6 +1069,10 @@
     transition: none;
   }
   .input-group .slider-value {
+    flex: 0 0 auto;
+    width: 4rem;
+  }
+  .page-range-input {
     flex: 0 0 auto;
     width: 4rem;
   }

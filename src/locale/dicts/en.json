@@ -290,5 +290,8 @@
     "dialog.cancel": "Cancel",
     "dialog.no": "No",
     "dialog.ok": "OK",
-    "dialog.yes": "Yes"
+    "dialog.yes": "Yes",
+    "preview.page_range": "Pages",
+    "preview.page_range.from": "First page",
+    "preview.page_range.to": "Last page"
 }
