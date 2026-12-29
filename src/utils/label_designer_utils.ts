@@ -1,9 +1,9 @@
 import * as fabric from "fabric";
-import { GRID_SIZE } from "$/defaults";
+import type { CustomCanvas } from "$/fabric-object/custom_canvas";
 import type { MoveDirection } from "$/types";
 
 export class LabelDesignerUtils {
-  static async cloneSelection(canvas: fabric.Canvas): Promise<void> {
+  static async cloneSelection(canvas: CustomCanvas): Promise<void> {
     const clonedList: fabric.FabricObject[] = [];
 
     const selection = canvas.getActiveObject();
@@ -22,8 +22,9 @@ export class LabelDesignerUtils {
         cloned.top += selection.top + selection.height / 2;
       }
 
-      cloned.top += GRID_SIZE;
-      cloned.left += GRID_SIZE;
+      const step = canvas.getGridStep();
+      cloned.top += step;
+      cloned.left += step;
       cloned.snapAngle = obj.snapAngle;
 
       clonedList.push(cloned);
@@ -36,12 +37,12 @@ export class LabelDesignerUtils {
   }
 
   static moveSelection(
-    canvas: fabric.Canvas,
+    canvas: CustomCanvas,
     direction: MoveDirection,
     ctrl?: boolean,
   ) {
     const selected: fabric.FabricObject[] = canvas.getActiveObjects();
-    const amount = ctrl ? 1 : GRID_SIZE;
+    const amount = ctrl ? 1 : canvas.getGridStep();
 
     selected.forEach((obj) => {
       if (direction === "left") {

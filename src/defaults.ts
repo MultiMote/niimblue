@@ -78,8 +78,16 @@ export const DEFAULT_LABEL_PROPS: LabelProps = {
   inputAreas: [],
 };
 
-/** Object movement snapping */
+/** Object movement snapping in px */
 export const GRID_SIZE: number = 5;
+
+/** Grid step in px. In mm mode it represents 1 mm at the label's print density. */
+export function getGridStepPx(labelProps: LabelProps): number {
+  if (labelProps.unit === "mm") {
+    return Math.max(1, Math.round(labelProps.dpmm));
+  }
+  return GRID_SIZE;
+}
 
 export const BARCODE_WIDTH: number = 200;
 

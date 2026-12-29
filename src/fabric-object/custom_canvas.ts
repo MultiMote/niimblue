@@ -1,5 +1,5 @@
 import * as fabric from "fabric";
-import { DEFAULT_LABEL_PROPS, GRID_SIZE } from "$/defaults";
+import { DEFAULT_LABEL_PROPS, getGridStepPx } from "$/defaults";
 import type { InputArea, LabelProps } from "$/types";
 import { LabelPropsUtils } from "$/utils/label_props_utils";
 
@@ -197,6 +197,11 @@ export class CustomCanvas extends fabric.Canvas {
   setGridEnabled(value: boolean) {
     this.gridEnabled = value;
     this.requestRenderAll();
+  }
+
+  /** Grid step in pixels, accounting for label unit and DPI */
+  getGridStep(): number {
+    return getGridStepPx(this.labelProps);
   }
 
   setPrintheadSize(value: number) {
@@ -408,20 +413,29 @@ export class CustomCanvas extends fabric.Canvas {
     // Draw grid
     if (this.gridEnabled) {
       ctx.setLineDash([]);
-      ctx.strokeStyle = "rgba(100, 100, 255, 0.25)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
 
-      const step = GRID_SIZE * 5;
-      for (let x = bb.startX + step; x < bb.endX; x += step) {
-        ctx.moveTo(x, bb.startY);
-        ctx.lineTo(x, bb.endY);
+      const drawLines = (step: number, color: string, lineWidth: number) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.beginPath();
+        for (let x = bb.startX + step; x < bb.endX; x += step) {
+          ctx.moveTo(x, bb.startY);
+          ctx.lineTo(x, bb.endY);
+        }
+        for (let y = bb.startY + step; y < bb.endY; y += step) {
+          ctx.moveTo(bb.startX, y);
+          ctx.lineTo(bb.endX, y);
+        }
+        ctx.stroke();
+      };
+
+      if (this.labelProps.unit === "mm") {
+        const minorStep = this.getGridStep();
+        drawLines(minorStep, "rgba(100, 100, 255, 0.12)", 1);
+        drawLines(minorStep * 10, "rgba(100, 100, 255, 0.3)", 1.5);
+      } else {
+        drawLines(this.getGridStep() * 5, "rgba(100, 100, 255, 0.25)", 1);
       }
-      for (let y = bb.startY + step; y < bb.endY; y += step) {
-        ctx.moveTo(bb.startX, y);
-        ctx.lineTo(bb.endX, y);
-      }
-      ctx.stroke();
     }
 
     // Draw dead zones beyond the printhead, the printable part is centered

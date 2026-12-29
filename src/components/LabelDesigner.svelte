@@ -43,7 +43,7 @@
   import QrCodeParamsPanel from "$/components/designer-controls/QRCodeParamsControls.svelte";
   import TextParamsControls from "$/components/designer-controls/TextParamsControls.svelte";
   import VariableInsertControl from "$/components/designer-controls/VariableInsertControl.svelte";
-  import { DEFAULT_LABEL_PROPS, GRID_SIZE } from "$/defaults";
+  import { DEFAULT_LABEL_PROPS } from "$/defaults";
   import { LabelDesignerUtils } from "$/utils/label_designer_utils";
   import { LabelPropsUtils } from "$/utils/label_props_utils";
   import SavedLabelsMenu from "$/components/dialogs/SavedLabelsMenu.svelte";
@@ -423,7 +423,7 @@
     fabricCanvas.on("object:moving", (e): void => {
       if (e.target && e.target.left !== undefined && e.target.top !== undefined) {
         // Snap to the grid only when the grid is shown; otherwise move in whole pixels.
-        const step = $appConfig.gridEnabled ? GRID_SIZE : 1;
+        const step = $appConfig.gridEnabled ? (fabricCanvas?.getGridStep() ?? 1) : 1;
         e.target.set({
           left: Math.round(e.target.left / step) * step,
           top: Math.round(e.target.top / step) * step,

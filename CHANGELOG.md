@@ -18,6 +18,7 @@
 * Allow rotate barcode and qrcode by 90 degrees.
 * Allow import labels directly to canvas.
 * Add DataMatrix object (with GS1/FNC1 capabilities),
+* Use 1 mm grid snapping and grid lines (10 mm major lines) when label size unit is mm.
 
 # 2026.10.1
 
