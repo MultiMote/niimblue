@@ -1,4 +1,4 @@
-# 2026.11.0
+# 2026.12.0
 
 * Offline apps rework:
 * All apps now use Tauri (Android app used Capacitor).
@@ -17,6 +17,7 @@
 * Moved page buttons in print preview to canvas bottom.
 * Allow rotate barcode and qrcode by 90 degrees.
 * Allow import labels directly to canvas.
+* Add DataMatrix object (with GS1/FNC1 capabilities),
 
 # 2026.10.1
 
