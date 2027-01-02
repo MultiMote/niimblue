@@ -8,12 +8,14 @@
     type LabelUnit,
     type MirrorType,
     type PreviewPropsOffset,
+    type TailAlign,
     type TailPosition,
   } from "$/types";
   import LabelPresetsBrowser from "$/components/designer-controls/LabelPresetsBrowser.svelte";
   import { labelPresets, printerInfo, printerMeta, rfidInfo } from "$/stores/app";
   import { tr, type TranslationKey } from "$/utils/i18n";
   import { DEFAULT_LABEL_PRESETS, DPI_DPMM } from "$/defaults";
+  import type { MaterialIcon } from "$/styles/mdi_icons";
   import { LabelPropsUtils } from "$/utils/label_props_utils";
   import { onMount, tick } from "svelte";
   import { LocalStoragePersistence } from "$/utils/persistence";
@@ -37,6 +39,12 @@
   let labelPxSize = $derived(LabelPropsUtils.sizeToPx(labelProps));
 
   const tailPositions: TailPosition[] = ["right", "bottom", "left", "top"];
+  const tailAligns: TailAlign[] = ["start", "center", "end"];
+  const tailAlignIcons: Record<TailAlign, MaterialIcon> = {
+    start: "align_vertical_top",
+    center: "align_vertical_center",
+    end: "align_vertical_bottom",
+  };
   const printDirections: PrintDirection[] = ["left", "top"];
   const labelShapes: LabelShape[] = ["rect", "rounded_rect", "circle"];
   const labelSplits: LabelSplit[] = ["none", "vertical", "horizontal"];
@@ -58,6 +66,7 @@
   let splitParts = $state<number>(2);
   let tailLength = $state<number>(0);
   let tailPos = $state<TailPosition>("right");
+  let tailAlign = $state<TailAlign>("center");
   let mirror = $state<MirrorType>("none");
   let offset = $state<PreviewPropsOffset>({ x: 0, y: 0, offsetType: "inner" });
   let inputAreas = $state<InputArea[]>([]);
@@ -112,6 +121,7 @@
       split = preset.split ?? "none";
       splitParts = preset.splitParts ?? 2;
       tailPos = preset.tailPos ?? "right";
+      tailAlign = preset.tailAlign ?? "center";
       tailLength = preset.tailLength ?? 0;
       mirror = preset.mirror ?? "none";
       hasPresetOffset = preset.offset !== undefined;
@@ -175,6 +185,7 @@
     split,
     splitParts,
     tailPos,
+    tailAlign,
     tailLength,
     mirror,
     barcode,
@@ -255,6 +266,7 @@
     split = labelProps.split ?? "none";
     splitParts = labelProps.splitParts ?? 2;
     tailPos = labelProps.tailPos ?? "right";
+    tailAlign = labelProps.tailAlign ?? "center";
     tailLength = labelProps.tailLength ?? 0;
     mirror = labelProps.mirror ?? "none";
     hasPresetOffset = labelProps.offset !== undefined;
@@ -311,6 +323,7 @@
     shape = defaultPreset.shape ?? "rect";
     split = defaultPreset.split ?? "none";
     tailPos = defaultPreset.tailPos ?? "right";
+    tailAlign = defaultPreset.tailAlign ?? "center";
     tailLength = defaultPreset.tailLength ?? 0;
     mirror = defaultPreset.mirror ?? "none";
     hasPresetOffset = defaultPreset.offset !== undefined;
@@ -324,7 +337,8 @@
   });
 
   $effect(() => {
-    if (split === "none" || tailLength < 0) tailLength = 0;
+    // Tails are supported on any non-circle label (including unsplit labels).
+    if (shape === "circle" || tailLength < 0) tailLength = 0;
   });
 
   $effect(() => {
@@ -458,32 +472,53 @@
         </label>
       {/each}
     </div>
+  {/if}
 
-    <div class="input-group flex-nowrap input-group-sm tail-pos-switch mb-2" role="group">
-      <span class="input-group-text w-100">{$tr("params.label.tail.position")}</span>
-      {#each tailPositions as v (v)}
-        <input
-          type="radio"
-          class="btn-check"
-          name="tail-pos"
-          id="tail-{v}"
-          autocomplete="off"
-          bind:group={tailPos}
-          value={v} />
-        <label class="btn btn-outline-secondary px-3" for="tail-{v}">
-          <div class="svg-icon"></div>
-        </label>
-      {/each}
-    </div>
-
+  {#if shape !== "circle"}
     <div class="input-group flex-nowrap input-group-sm mb-2">
       <span class="input-group-text">{$tr("params.label.tail.length")}</span>
-      <input class="form-control" type="number" min="1" bind:value={tailLength} />
+      <input class="form-control" type="number" min="0" bind:value={tailLength} />
       <span class="input-group-text">
         {#if unit === "mm"}{$tr("params.label.mm")}{/if}
         {#if unit === "px"}{$tr("params.label.px")}{/if}
       </span>
     </div>
+
+    {#if tailLength > 0}
+      <div class="input-group flex-nowrap input-group-sm tail-pos-switch mb-2" role="group">
+        <span class="input-group-text w-100">{$tr("params.label.tail.position")}</span>
+        {#each tailPositions as v (v)}
+          <input
+            type="radio"
+            class="btn-check"
+            name="tail-pos"
+            id="tail-{v}"
+            autocomplete="off"
+            bind:group={tailPos}
+            value={v} />
+          <label class="btn btn-outline-secondary px-3" for="tail-{v}">
+            <div class="svg-icon"></div>
+          </label>
+        {/each}
+      </div>
+
+      <div class="input-group flex-nowrap input-group-sm mb-2" role="group">
+        <span class="input-group-text w-100">{$tr("params.label.tail.align")}</span>
+        {#each tailAligns as v (v)}
+          <input
+            type="radio"
+            class="btn-check"
+            name="tail-align"
+            id="tail-align-{v}"
+            autocomplete="off"
+            bind:group={tailAlign}
+            value={v} />
+          <label class="btn btn-outline-secondary px-3" for="tail-align-{v}">
+            <MdIcon icon={tailAlignIcons[v]} class={tailPos === "top" || tailPos === "bottom" ? "r-270" : ""} />
+          </label>
+        {/each}
+      </div>
+    {/if}
   {/if}
 
   <div class="input-group reflow offset-input-row input-group-sm mb-2">

@@ -4,6 +4,7 @@ import Barcode from "$/fabric-object/barcode";
 import DataMatrix from "$/fabric-object/datamatrix";
 import QRCode from "$/fabric-object/qrcode";
 import { OBJECT_DEFAULTS_TEXT } from "$/defaults";
+import { CustomCanvas } from "$/fabric-object/custom_canvas";
 
 export class CanvasUtils {
   static equalSpacingFillText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, printWidth: number) {
@@ -55,11 +56,19 @@ export class CanvasUtils {
     }
   }
 
+  /** Return printable label bounds (excluding any non-printable tail) when backed by CustomCanvas. */
+  static getPrintableBounds(canvas: fabric.Canvas) {
+    return canvas instanceof CustomCanvas
+      ? canvas.getLabelBounds()
+      : { startX: 0, startY: 0, width: canvas.width, height: canvas.height };
+  }
+
   static fitObjectIntoCanvas(canvas: fabric.Canvas, obj: fabric.FabricObject, xMargin: number, yMarin: number) {
-    const widthRatio = canvas.width / (obj.width + xMargin * 2);
-    const heightRatio = canvas.height / (obj.height + yMarin * 2);
+    const bounds = CanvasUtils.getPrintableBounds(canvas);
+    const widthRatio = bounds.width / (obj.width + xMargin * 2);
+    const heightRatio = bounds.height / (obj.height + yMarin * 2);
     const scaleFactor = Math.min(widthRatio, heightRatio);
-    obj.set({ left: xMargin, top: yMarin });
+    obj.set({ left: bounds.startX + xMargin, top: bounds.startY + yMarin });
     obj.scale(scaleFactor);
     canvas.centerObjectV(obj);
     canvas.centerObjectH(obj);

@@ -311,21 +311,25 @@ export class CustomCanvas extends fabric.Canvas {
       roundRadius = 0;
     }
 
-    // Draw tail
+    // Draw tail. "start"/"end" center the tail on the first/second half (e.g. T25*38+40
+    // cable labels whose tail attaches to the upper half instead of the vertical midpoint).
     ctx.fillStyle = this.GRAY;
+
+    const tailAlignFactor =
+      this.labelProps.tailAlign === "start" ? 0.25 : this.labelProps.tailAlign === "end" ? 0.75 : 0.5;
 
     ctx.beginPath();
     if (LabelPropsUtils.tailLengthToPx(this.labelProps) > 0) {
       if (this.labelProps.tailPos === "right") {
         ctx.rect(
           bb.endX - roundRadius,
-          bb.endY / 2 - this.TAIL_WIDTH / 2,
+          bb.startY + bb.height * tailAlignFactor - this.TAIL_WIDTH / 2,
           this.width - bb.endX + roundRadius,
           this.TAIL_WIDTH,
         );
       } else if (this.labelProps.tailPos === "bottom") {
         ctx.rect(
-          bb.endX / 2 - this.TAIL_WIDTH / 2,
+          bb.startX + bb.width * tailAlignFactor - this.TAIL_WIDTH / 2,
           bb.endY - roundRadius,
           this.TAIL_WIDTH,
           this.height - bb.endY + roundRadius,
@@ -333,13 +337,13 @@ export class CustomCanvas extends fabric.Canvas {
       } else if (this.labelProps.tailPos === "left") {
         ctx.rect(
           0,
-          bb.endY / 2 - this.TAIL_WIDTH / 2,
+          bb.startY + bb.height * tailAlignFactor - this.TAIL_WIDTH / 2,
           bb.startX + roundRadius,
           this.TAIL_WIDTH,
         );
       } else if (this.labelProps.tailPos === "top") {
         ctx.rect(
-          bb.endX / 2 - this.TAIL_WIDTH / 2,
+          bb.startX + bb.width * tailAlignFactor - this.TAIL_WIDTH / 2,
           0,
           this.TAIL_WIDTH,
           bb.startY + roundRadius,
@@ -381,7 +385,7 @@ export class CustomCanvas extends fabric.Canvas {
           ctx.roundRect(x, bb.startY, segmentWidth, bb.height, roundRadius),
         ); // Other parts
       } else {
-        ctx.roundRect(0, 0, this.width, this.height, roundRadius);
+        ctx.roundRect(bb.startX, bb.startY, bb.width, bb.height, roundRadius);
       }
     } else {
       ctx.rect(bb.startX, bb.startY, bb.width, bb.height);
@@ -642,15 +646,29 @@ export class CustomCanvas extends fabric.Canvas {
     this.snapToPixel(object);
   }
 
-  /** Centers object horizontally in the canvas or label part */
+  /** Centers object in the printable label bounds (excluding any non-printable tail). */
+  override centerObject(object: fabric.FabricObject): void {
+    if (LabelPropsUtils.tailLengthToPx(this.labelProps) > 0) {
+      const bounds = this.getLabelBounds();
+      this._centerObject(
+        object,
+        new fabric.Point(bounds.startX + bounds.width / 2, bounds.startY + bounds.height / 2),
+      );
+      return;
+    }
+
+    super.centerObject(object);
+  }
+
+  /** Centers object horizontally in the printable label bounds or active split segment. */
   override centerObjectH(object: fabric.FabricObject): void {
-    if ((this.labelProps.split ?? "none") !== "none") {
+    if ((this.labelProps.split ?? "none") !== "none" || LabelPropsUtils.tailLengthToPx(this.labelProps) > 0) {
       const pos = object.getPointByOrigin("center", "center");
       const bounds = this.getLabelBounds();
       const fold = this.getFoldInfo();
       let centerX = bounds.startX + bounds.width / 2;
 
-      if (fold.axis !== "horizontal") {
+      if (fold.axis === "vertical") {
         fold.segments.forEach((seg) => {
           if (pos.x >= seg.start && pos.x <= seg.end) {
             centerX = seg.start + (seg.end - seg.start) / 2;
@@ -667,15 +685,15 @@ export class CustomCanvas extends fabric.Canvas {
     super.centerObjectH(object);
   }
 
-  /** Centers object vertically in the canvas or label part */
+  /** Centers object vertically in the printable label bounds or active split segment. */
   override centerObjectV(object: fabric.FabricObject): void {
-    if ((this.labelProps.split ?? "none") !== "none") {
+    if ((this.labelProps.split ?? "none") !== "none" || LabelPropsUtils.tailLengthToPx(this.labelProps) > 0) {
       const pos = object.getPointByOrigin("center", "center");
       const bounds = this.getLabelBounds();
       const fold = this.getFoldInfo();
       let centerY = bounds.startY + bounds.height / 2;
 
-      if (fold.axis !== "vertical") {
+      if (fold.axis === "horizontal") {
         fold.segments.forEach((seg) => {
           if (pos.y >= seg.start && pos.y <= seg.end) {
             centerY = seg.start + (seg.end - seg.start) / 2;

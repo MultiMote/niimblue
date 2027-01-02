@@ -4,6 +4,7 @@
   import { appConfig } from "$/stores/app";
   import MdIcon from "$/components/basic/MdIcon.svelte";
   import ObjectPositionControls from "$/components/designer-controls/ObjectPositionControls.svelte";
+  import { CanvasUtils } from "$/utils/canvas_utils";
 
 
   interface Props {
@@ -33,29 +34,32 @@
   };
 
   const fit = () => {
+    const canvas = selectedObject.canvas!;
+    // Fit within printable bounds so images don't stretch into a non-printable label tail.
+    const bounds = CanvasUtils.getPrintableBounds(canvas);
     const imageRatio = selectedObject.width / selectedObject.height;
-    const canvasRatio = selectedObject.canvas!.width / selectedObject.canvas!.height;
+    const canvasRatio = bounds.width / bounds.height;
 
     if ($appConfig.fitMode === "ratio_min") {
       if (imageRatio > canvasRatio) {
-        selectedObject.scaleToWidth(selectedObject.canvas!.width);
+        selectedObject.scaleToWidth(bounds.width);
       } else {
-        selectedObject.scaleToHeight(selectedObject.canvas!.height);
+        selectedObject.scaleToHeight(bounds.height);
       }
-      selectedObject.canvas!.centerObject(selectedObject);
+      canvas.centerObject(selectedObject);
     } else if ($appConfig.fitMode === "ratio_max") {
       if (imageRatio > canvasRatio) {
-        selectedObject.scaleToHeight(selectedObject.canvas!.height);
+        selectedObject.scaleToHeight(bounds.height);
       } else {
-        selectedObject.scaleToWidth(selectedObject.canvas!.width);
+        selectedObject.scaleToWidth(bounds.width);
       }
-      selectedObject.canvas!.centerObject(selectedObject);
+      canvas.centerObject(selectedObject);
     } else {
       selectedObject.set({
-        left: 0,
-        top: 0,
-        scaleX: selectedObject.canvas!.width / selectedObject.width,
-        scaleY: selectedObject.canvas!.height / selectedObject.height,
+        left: bounds.startX,
+        top: bounds.startY,
+        scaleX: bounds.width / selectedObject.width,
+        scaleY: bounds.height / selectedObject.height,
       });
     }
     valueUpdated();
