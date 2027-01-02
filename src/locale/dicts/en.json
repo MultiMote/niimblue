@@ -158,6 +158,7 @@
     "params.label.split.count": "Split parts",
     "params.label.tail.length": "Tail length",
     "params.label.tail.position": "Tail position",
+    "params.label.tail.align": "Tail alignment",
     "params.label.mirror": "Object mirroring",
     "params.label.warning.direction": "Recommended direction for your printer:",
     "params.label.warning.import": "All saved templates will be overwritten",
