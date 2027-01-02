@@ -10,10 +10,12 @@
     type PreviewPropsOffset,
     type TailPosition,
   } from "$/types";
-  import LabelPresetsBrowser from "$/components/designer-controls/LabelPresetsBrowser.svelte";
   import { labelPresets, printerInfo, printerMeta, rfidInfo } from "$/stores/app";
   import { tr, type TranslationKey } from "$/utils/i18n";
   import { DEFAULT_LABEL_PRESETS, DPI_DPMM } from "$/defaults";
+  import type { StandardLabelTemplate } from "$/standard_labels";
+  import LabelPreviewSvg from "$/components/designer-controls/LabelPreviewSvg.svelte";
+  import LabelTemplatePicker from "$/components/designer-controls/LabelTemplatePicker.svelte";
   import { LabelPropsUtils } from "$/utils/label_props_utils";
   import { onMount, tick } from "svelte";
   import { LocalStoragePersistence } from "$/utils/persistence";
@@ -43,6 +45,8 @@
   const mirrorTypes: MirrorType[] = ["none", "flip", "copy"];
 
   let selectedPresetIndex = $state<number>(-1);
+  let selectedTemplateLabel = $state<string>("");
+  let templatePickerOpen = $state<boolean>(false);
 
   let title = $state<string>("");
   let barcode = $state<string>("");
@@ -94,30 +98,43 @@
     onChange(makeLabelProps());
   };
 
+  /** Apply common geometry/split/tail fields shared by saved presets and standard templates. */
+  const applyPresetFields = (tpl: Omit<LabelProps, "dpmm" | "unit" | "inputAreas"> & { inputAreas?: InputArea[] }) => {
+    printDirection = tpl.printDirection;
+    width = tpl.width;
+    height = tpl.height;
+    title = tpl.title ?? "";
+    barcode = tpl.barcode ?? "";
+    labelType = tpl.labelType;
+    shape = tpl.shape ?? "rect";
+    split = tpl.split ?? "none";
+    splitParts = tpl.splitParts ?? 2;
+    tailPos = tpl.tailPos ?? "right";
+    tailLength = tpl.tailLength ?? 0;
+    mirror = tpl.mirror ?? "none";
+    hasPresetOffset = tpl.offset !== undefined;
+    offset = tpl.offset !== undefined ? { ...tpl.offset } : getFallbackOffset();
+    inputAreas = [...(tpl.inputAreas ?? [])];
+  };
+
   const onLabelPresetSelected = (index: number) => {
     const preset = $labelPresets[index];
+    if (preset === undefined) return;
     selectedPresetIndex = index;
+    selectedTemplateLabel = preset.title || `${preset.width}×${preset.height}${preset.unit}`;
+    dpmm = preset.dpmm;
+    prevUnit = preset.unit;
+    unit = preset.unit;
+    applyPresetFields(preset);
+  };
 
-    if (preset !== undefined) {
-      dpmm = preset.dpmm;
-      prevUnit = preset.unit;
-      unit = preset.unit;
-      printDirection = preset.printDirection;
-      width = preset.width;
-      height = preset.height;
-      title = preset.title ?? "";
-      barcode = preset.barcode ?? "";
-      labelType = preset.labelType;
-      shape = preset.shape ?? "rect";
-      split = preset.split ?? "none";
-      splitParts = preset.splitParts ?? 2;
-      tailPos = preset.tailPos ?? "right";
-      tailLength = preset.tailLength ?? 0;
-      mirror = preset.mirror ?? "none";
-      hasPresetOffset = preset.offset !== undefined;
-      offset = preset.offset !== undefined ? { ...preset.offset } : getFallbackOffset();
-      inputAreas = [...preset.inputAreas];
-    }
+  const onStandardTemplateSelected = (tpl: StandardLabelTemplate) => {
+    // Keep the user's current `dpmm` so each standard mm size works for both 203 and 300 dpi printers.
+    selectedPresetIndex = -1;
+    selectedTemplateLabel = tpl.title;
+    prevUnit = "mm";
+    unit = "mm";
+    applyPresetFields(tpl);
   };
 
   const applyAndClose = () => {
@@ -134,6 +151,7 @@
 
     if (selectedPresetIndex === idx) {
       selectedPresetIndex = -1;
+      selectedTemplateLabel = "";
     } else if (selectedPresetIndex > idx) {
       selectedPresetIndex--;
     }
@@ -303,18 +321,9 @@
 
   onMount(() => {
     const defaultPreset: LabelProps = DEFAULT_LABEL_PRESETS[0];
-    width = defaultPreset.width;
-    height = defaultPreset.height;
     prevUnit = defaultPreset.unit;
     unit = defaultPreset.unit;
-    printDirection = defaultPreset.printDirection;
-    shape = defaultPreset.shape ?? "rect";
-    split = defaultPreset.split ?? "none";
-    tailPos = defaultPreset.tailPos ?? "right";
-    tailLength = defaultPreset.tailLength ?? 0;
-    mirror = defaultPreset.mirror ?? "none";
-    hasPresetOffset = defaultPreset.offset !== undefined;
-    offset = defaultPreset.offset !== undefined ? { ...defaultPreset.offset } : getFallbackOffset();
+    applyPresetFields(defaultPreset);
 
     tick().then(() => fillWithCurrentParams());
   });
@@ -333,7 +342,7 @@
 </script>
 
 <AppModal title={$tr("params.label.menu_title")} {onClose} bind:this={modalRef} size="lg">
-  <div class="mb-1">
+  <div class="d-flex flex-wrap gap-1 mb-2">
     <button class="btn btn-sm btn-outline-secondary" onclick={onImportClicked}>
       <MdIcon icon="data_object" />
       {$tr("params.label.import")}
@@ -342,29 +351,77 @@
       <MdIcon icon="data_object" />
       {$tr("params.label.export_all")}
     </button>
+    <button
+      type="button"
+      class="btn btn-sm {templatePickerOpen ? 'btn-primary' : 'btn-outline-secondary'}"
+      onclick={() => (templatePickerOpen = !templatePickerOpen)}
+      aria-expanded={templatePickerOpen}>
+      <MdIcon icon="view_module" />
+      {$tr("params.label.load_template")}
+    </button>
+    {#if selectedPresetIndex !== -1}
+      <button
+        type="button"
+        class="btn btn-sm btn-outline-secondary"
+        onclick={() => onLabelPresetExport(selectedPresetIndex)}
+        title={$tr("params.label.export")}>
+        <MdIcon icon="download" />
+      </button>
+      <button
+        type="button"
+        class="btn btn-sm btn-outline-danger"
+        onclick={() => onLabelPresetDelete(selectedPresetIndex)}
+        title={$tr("params.label.delete")}>
+        <MdIcon icon="delete" />
+      </button>
+    {/if}
   </div>
 
-  <div class="mb-2 text-secondary">
+  <LabelTemplatePicker
+    bind:open={templatePickerOpen}
+    presets={$labelPresets}
+    {selectedPresetIndex}
+    selectedLabel={selectedTemplateLabel}
+    onPresetSelected={onLabelPresetSelected}
+    onStandardSelected={onStandardTemplateSelected} />
+
+  <div class="label-preview border rounded d-flex justify-content-center align-items-center p-2 mb-1">
+    <LabelPreviewSvg
+      {width}
+      {height}
+      {printDirection}
+      {shape}
+      {split}
+      {splitParts}
+      {tailPos}
+      {tailLength}
+      caption={title?.trim() || `${width}×${height}${unit}`} />
+  </div>
+
+  <div class="mb-2 text-secondary small">
     {$tr("params.label.current")}
     {labelProps.width}x{labelProps.height}
     {$tr(`params.label.${labelProps.unit}`)}
     {#if labelProps.unit !== "px"}
       ({labelPxSize.width}x{labelPxSize.height} {$tr("params.label.px")})
     {/if}
-    <button class="btn btn-sm" onclick={fillWithCurrentParams}><MdIcon icon="arrow_downward" /></button>
   </div>
 
   {#each warnings as line (line)}
     <div class="mb-1 text-warning">{line}</div>
   {/each}
 
-  <LabelPresetsBrowser
-    class="mb-1"
-    presets={$labelPresets}
-    selectedIndex={selectedPresetIndex}
-    onItemSelected={onLabelPresetSelected}
-    onItemDelete={onLabelPresetDelete}
-    onItemExport={onLabelPresetExport} />
+  <div class="input-group reflow title-barcode-input-row flex-nowrap input-group-sm mb-2">
+    <span class="input-group-text">{$tr("params.label.label_title")}</span>
+    <input class="form-control" type="text" bind:value={title} />
+    <span class="input-group-text">{$tr("params.label.barcode")}</span>
+    <input class="form-control" type="text" bind:value={barcode} />
+    {#if $rfidInfo.labelRfidInfo?.barCode}
+      <button class="btn btn-outline-secondary" onclick={insertCurrentBarcode} title={$tr("params.label.barcode.insert")}>
+        <MdIcon icon="scanner" />
+      </button>
+    {/if}
+  </div>
 
   <div class="input-group flex-nowrap input-group-sm mb-2">
     <span class="input-group-text">{$tr("params.label.size")}</span>
@@ -459,31 +516,33 @@
       {/each}
     </div>
 
-    <div class="input-group flex-nowrap input-group-sm tail-pos-switch mb-2" role="group">
-      <span class="input-group-text w-100">{$tr("params.label.tail.position")}</span>
-      {#each tailPositions as v (v)}
-        <input
-          type="radio"
-          class="btn-check"
-          name="tail-pos"
-          id="tail-{v}"
-          autocomplete="off"
-          bind:group={tailPos}
-          value={v} />
-        <label class="btn btn-outline-secondary px-3" for="tail-{v}">
-          <div class="svg-icon"></div>
-        </label>
-      {/each}
-    </div>
-
     <div class="input-group flex-nowrap input-group-sm mb-2">
       <span class="input-group-text">{$tr("params.label.tail.length")}</span>
-      <input class="form-control" type="number" min="1" bind:value={tailLength} />
+      <input class="form-control" type="number" min="0" bind:value={tailLength} />
       <span class="input-group-text">
         {#if unit === "mm"}{$tr("params.label.mm")}{/if}
         {#if unit === "px"}{$tr("params.label.px")}{/if}
       </span>
     </div>
+
+    {#if tailLength > 0}
+      <div class="input-group flex-nowrap input-group-sm tail-pos-switch mb-2" role="group">
+        <span class="input-group-text w-100">{$tr("params.label.tail.position")}</span>
+        {#each tailPositions as v (v)}
+          <input
+            type="radio"
+            class="btn-check"
+            name="tail-pos"
+            id="tail-{v}"
+            autocomplete="off"
+            bind:group={tailPos}
+            value={v} />
+          <label class="btn btn-outline-secondary px-3" for="tail-{v}">
+            <div class="svg-icon"></div>
+          </label>
+        {/each}
+      </div>
+    {/if}
   {/if}
 
   <div class="input-group reflow offset-input-row input-group-sm mb-2">
@@ -524,7 +583,7 @@
     </div>
   {/each}
 
-  <div class="input-group input-group-sm mb-2">
+  <div class="input-group input-group-sm">
     <span class="input-group-text">{$tr("preview.label_type")}</span>
     <select class="form-select" bind:value={labelType}>
       <option value={undefined}></option>
@@ -536,18 +595,6 @@
         {/if}
       {/each}
     </select>
-  </div>
-
-  <div class="input-group reflow title-barcode-input-row flex-nowrap input-group-sm">
-    <span class="input-group-text">{$tr("params.label.label_title")}</span>
-    <input class="form-control" type="text" bind:value={title} />
-    <span class="input-group-text">{$tr("params.label.barcode")}</span>
-    <input class="form-control" type="text" bind:value={barcode} />
-    {#if $rfidInfo.labelRfidInfo?.barCode}
-      <button class="btn btn-outline-secondary" onclick={insertCurrentBarcode} title={$tr("params.label.barcode.insert")}>
-        <MdIcon icon="scanner" />
-      </button>
-    {/if}
   </div>
 
   {#snippet footer()}
@@ -564,6 +611,10 @@
 </AppModal>
 
 <style>
+  .label-preview {
+    min-height: 104px;
+  }
+
   .svg-icon {
     height: 1.5em;
     width: 1.5em;
