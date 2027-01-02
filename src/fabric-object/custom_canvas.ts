@@ -28,6 +28,8 @@ export class CustomCanvas extends fabric.Canvas {
   private readonly TAIL_WIDTH = 40;
   private readonly GRAY = "#CFCFCF";
   private readonly MIRROR_GHOST_COLOR = "rgba(0, 0, 0, 0.3)";
+  private readonly MIRROR_GHOST_ALPHA = 0.35;
+  private readonly MIRROR_GHOST_BOX_FILL = "rgba(0, 0, 0, 0.08)";
   private readonly DEAD_ZONE_COLOR = "rgba(255, 70, 70, 0.5)";
   private readonly INPUT_AREA_COLOR = "rgba(70, 255, 70, 0.5)";
   private readonly ZONE_HATCHING_STEP = 8;
@@ -45,6 +47,17 @@ export class CustomCanvas extends fabric.Canvas {
     super(el, options);
     this.setupZoomAndPan();
     this.preserveObjectStacking = true;
+
+    // Fabric only redraws the upper overlay on selection changes; force a lower-canvas
+    // redraw so the mirrored preview's dashed selection box appears/disappears immediately.
+    const refreshMirrorSelection = () => {
+      if (this.highlightMirror && (this.labelProps.mirror === "copy" || this.labelProps.mirror === "flip")) {
+        this.requestRenderAll();
+      }
+    };
+    this.on("selection:created", refreshMirrorSelection);
+    this.on("selection:updated", refreshMirrorSelection);
+    this.on("selection:cleared", refreshMirrorSelection);
   }
 
   private setupZoomAndPan() {
@@ -532,23 +545,55 @@ export class CustomCanvas extends fabric.Canvas {
       return;
     }
 
-    ctx.save();
+    const activeObject = this.getActiveObject();
 
     objects.forEach((obj) => {
       const infos = this.getMirroredObjectCoords(obj);
+      if (infos.length === 0) {
+        return;
+      }
+
+      const origCenter = obj.getPointByOrigin("center", "center");
+      const isSelected = activeObject === obj;
+      const bbox = isSelected ? obj.getBoundingRect() : null;
+
       infos.forEach((info) => {
-        const bbox = obj.getBoundingRect();
-        ctx.fillStyle = this.MIRROR_GHOST_COLOR;
-        ctx.fillRect(
-          info.pos.x - bbox.width / 2,
-          info.pos.y - bbox.height / 2,
-          bbox.width,
-          bbox.height,
-        );
+        // Re-render the live object via canvas transform (no async cloning per frame)
+        // in muted gray so users see the exact mirrored output while editing.
+        ctx.save();
+        ctx.globalAlpha *= this.MIRROR_GHOST_ALPHA;
+        ctx.filter = "grayscale(100%)";
+        ctx.translate(info.pos.x, info.pos.y);
+        if (info.flip) {
+          ctx.rotate(Math.PI);
+        }
+        ctx.translate(-origCenter.x, -origCenter.y);
+        obj.render(ctx);
         ctx.restore();
+
+        // Only highlight the mirrored bounding box while its source object is selected.
+        if (isSelected && bbox) {
+          ctx.save();
+          ctx.fillStyle = this.MIRROR_GHOST_BOX_FILL;
+          ctx.strokeStyle = this.MIRROR_GHOST_COLOR;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 3]);
+          ctx.fillRect(
+            info.pos.x - bbox.width / 2,
+            info.pos.y - bbox.height / 2,
+            bbox.width,
+            bbox.height,
+          );
+          ctx.strokeRect(
+            info.pos.x - bbox.width / 2,
+            info.pos.y - bbox.height / 2,
+            bbox.width,
+            bbox.height,
+          );
+          ctx.restore();
+        }
       });
     });
-    ctx.restore();
   }
 
   /**
